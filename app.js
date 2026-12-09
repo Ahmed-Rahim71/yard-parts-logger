@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.1.0';
+const VERSION = '3.2.1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -26,7 +26,7 @@ function splitBi(t){
 const pick = t => { const p = splitBi(String(t)); return p ? p[LANG === 'ar' ? 1 : 0] : t; };
 function renderBi(el){
   const [en, ar] = el.__pair, a = LANG === 'ar' ? [ar, en] : [en, ar];
-  el.innerHTML = `<span class="l1">${a[0]}</span><span class="l2">${a[1]}</span>`;
+  el.innerHTML = `<span class="l1">${a[0]}</span>`;
 }
 function localizeNode(n){
   if (n.nodeType === 1 && (n.classList?.contains('stk') || n.classList?.contains('dual')) && !n.__pair) {
@@ -52,6 +52,7 @@ function setLang(l){
   LANG = l; localStorage.lang = l;
   document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
   const b = document.getElementById('langBtn'); if (b) b.textContent = l === 'ar' ? 'EN' : 'ع';
+  try { if (cars.length && $('#pd')) renderAll(); } catch {}
   document.querySelectorAll('[data-bi]').forEach(e => e.__pair && renderBi(e));
   localizeNode(document.body); localizeNode(document.head.querySelector('title'));
   if (typeof st !== 'undefined' && $('#gradeTxt')) { setSeg('grade', st.grade); setSeg('coll', st.coll ? '1' : '0'); }
@@ -237,7 +238,7 @@ async function renderCarCard(){
     return `<button class="vcard glass pressable ${k === 1 ? 'sel selected' : ''}" data-car="${esc(x.id)}" aria-pressed="${k === 1}">
       <span class="chk">${ic('check')}</span>
       <div class="vimg ${carOwn[x.id] ? 'own' : ''}" ${bg(u)}></div>
-      <div class="vname">${esc(carShort(x.id))}</div></button>`;
+      <div class="vname">${esc(String(x.model || carShort(x.id)).split(' ')[0])}</div><div class="vno">CAR-${esc(carNo(x.id))}</div></button>`;
   }).join('');
   $('#carPrev').disabled = $('#carNext').disabled = cars.length < 2;
   const el = $('#carCard');
@@ -245,9 +246,9 @@ async function renderCarCard(){
   else {
     const n = parts.filter(p => p.carId === c.id && p.collected).reduce((a, p) => a + p.qty, 0);
     el.innerHTML = `<span class="icontile">${ic('info')}</span><span class="sepv"></span>
-      <span class="grow" style="min-width:0"><b class="ltr">${esc(c.id.replace(/^(CAR-\d+)\s+/, '$1  '))}</b>
-      <span class="vmeta"><span class="ltr">${esc(c.model)}</span>${c.vin ? `<i>|</i><span class="vin ltr">${esc(c.vin)}</span>` : ''}<i>·</i>📦 ${n}</span></span>
-      <span class="circ">${ic('chevron-right')}</span>`;
+      <span class="grow" style="min-width:0"><b><bdi>${esc(c.id)}</bdi></b>
+      <span class="vmeta"><bdi>${esc(c.model)}</bdi></span>${c.vin ? `<span class="vmeta vin"><bdi>${esc(c.vin)}</bdi></span>` : ''}</span>
+      <span class="vcount"><b>${n}</b><small>${pick('Parts | قطع')}</small></span>`;
   }
   if (pending.length) { for (const x of pending) await resolveCarImg(x); renderCarCard(); }
 }
@@ -262,7 +263,7 @@ async function renderCarPick(){
   }).join('');
 }
 const PD_ROWS = [['tag','Part name','اسم القطعة','name'],['gear','Function','الوظيفة','func'],['layers','Group','المجموعة','group'],['hierarchy','Sub-group','المجموعة الفرعية','sub'],
-  ['car-front','Qty per car','الكمية لكل سيارة','qty'],['clipboard',"Car's spec (Microcat)",'مواصفات السيارة (Microcat)','spec'],['grid','Expected no. pattern','نمط الرقم المتوقع','pattern'],['database','Source','المصدر','source']];
+  ['car-front','Qty per car','الكمية لكل سيارة','qty'],['clipboard','Car spec','مواصفات السيارة','spec'],['grid','No. pattern','نمط الرقم','pattern'],['database','Source','المصدر','source']];
 function renderPD(){
   const r = lookup(st.car, $('#pn').value);
   const v = {};
@@ -270,15 +271,22 @@ function renderPD(){
     const got = parts.filter(p => p.carId === st.car && p.base === r.base && p.collected && p.tag !== st.edit).reduce((a, p) => a + p.qty, 0);
     const codes = (MODELS[r.model] || {}).codes || [];
     Object.assign(v, {name:r.name, func:r.func, group:r.group, sub:r.sub,
-      qty: r.qtyCar ? `${r.qtyCar}  ·  ✔ ${got}` : '',
+      qty: r.qtyCar ? (got ? `${r.qtyCar} · logged ${got} | ${r.qtyCar} · مسجلة ${got}` : String(r.qtyCar)) : '',
       spec: r.row?.spec || '', pattern: r.row && codes[0] ? `${r.base}-${codes[0]}xxx` : '', source: r.row?.source || ''});
   }
-  $('#pd').innerHTML = PD_ROWS.map(([i, en, ar, k]) => `<div class="mcell ${v[k] ? 'has' : ''}"><span class="icontile">${ic(i)}</span><span class="stk">${en} | ${ar}</span><span class="mv ${v[k] ? '' : 'none'}">${esc(v[k] || '—')}</span></div>`).join('');
+  $('#pd').innerHTML = PD_ROWS.map(([i, en, ar, k]) => `<div class="mcell ${v[k] ? 'has' : ''}"><span class="icontile">${ic(i)}</span><span class="stk">${LANG === 'ar' ? ar : en}</span><span class="mv ${v[k] ? '' : 'none'}">${esc(v[k] || '—')}</span></div>`).join('');
   if (!r) { $('#fit').innerHTML = ''; return; }
   const dup = parts.filter(p => p.carId === st.car && p.clean === r.clean && p.tag !== st.edit).length;
   const icn = {ok:'shield-check', warn:'triangle-alert', bad:'circle-x'}[r.level];
-  $('#fit').innerHTML = `<div class="fit ${r.level}">${ic(icn)}<span>${esc(r.check)}</span></div>` +
+  $('#fit').innerHTML = `<div class="fit ${r.level}">${ic(icn)}<span>${esc(fitText(r.check))}</span></div>` +
     (dup ? `<div class="fit warn">${ic('triangle-alert')}<span>Already logged ×${dup} | مسجلة مسبقاً</span></div>` : '');
+}
+const FIT_AR = [[/^OFFICIAL MATCH/, 'مطابقة رسمية'], [/^IN CATALOG/, 'موجودة في الكتالوج'], [/^WRONG CAR/, 'سيارة خاطئة'], [/^NOT IN CATALOG/, 'غير موجودة في الكتالوج'],
+  [/^MATCHES – shared code/, 'مطابقة – رمز مشترك'], [/^MATCHES/, 'مطابقة'], [/^CODE/, 'الرمز'], [/^Select car/, 'اختر السيارة']];
+function fitText(chk){
+  let t = String(chk).replace(/^[✔✘⚠]\s*/, '');
+  if (LANG === 'ar') for (const [re, ar] of FIT_AR) if (re.test(t)) { t = t.replace(re, ar).replace('(code', '(الرمز'); break; }
+  return t;
 }
 function setSeg(id, v){
   if (id === 'grade') { $('#gradeSel').value = v || ''; $('#gradeTxt').textContent = v ? pick(GRADE_UI[v]) : ''; $('#gradeTxt').classList.toggle('none', !v); return; }
@@ -405,7 +413,8 @@ function renderParts(){
       return `<div class="it" data-tag="${esc(p.tag)}"><div class="thumb" ${p.hasPhoto ? `data-thumb="${esc(p.tag)}"` : ''}>${ic('package')}</div>
         <div class="grow" style="min-width:0"><div class="t">${esc(p.tag)}</div><div class="n">${esc(p.name)}</div>
         <div class="s">${esc(p.pn)} • ${p.grade || '–'} • ×${p.qty}${p.box ? ' • ' + esc(p.box) : ''}</div></div>
-        <div class="r"><span class="st ${cls}">${esc(s)}</span><div class="s" style="margin-top:4px">${esc(carShort(p.carId))}</div></div></div>`;
+        <div class="r"><span class="st ${cls}">${esc(s)}</span><div class="s" style="margin-top:4px">${esc(carShort(p.carId))}</div></div>
+        ${p.shipment ? '' : `<button class="delx" data-del="${esc(p.tag)}" aria-label="${pick('Delete | حذف')}">${ic('trash-2')}</button>`}</div>`;
     }).join('') || '<div class="empty">—</div>';
     fillThumbs($('#pList'));
   } else {
@@ -423,7 +432,7 @@ function renderParts(){
       if (x.group !== g) { g = x.group; html += `<div class="grp">${esc(g)}</div>`; }
       const n = got[x.base] || 0;
       html += `<div class="it"><div class="grow" style="min-width:0"><div class="n">${esc(x.name)}</div><div class="s">${x.base} • ${esc(x.sub)}</div></div>
-        <div class="r"><span class="st ${n >= x.qty ? 'ok' : n ? 'warn' : ''}">${n >= x.qty ? '✔' : n ? '◐' : '☐'} ${n}/${x.qty}</span></div></div>`;
+        <div class="r"><span class="st ${n >= x.qty ? 'ok' : n ? 'warn' : ''}">${n}/${x.qty}</span></div></div>`;
     });
     $('#pList').innerHTML = html ? `<div class="ck">${html}</div>` : '<div class="empty">—</div>';
   }
@@ -809,7 +818,7 @@ function wire(){
     const p = parts.find(x => x.tag === st.edit); if (!p) return;
     if (p.shipment) return toast('✘ ' + p.shipment);
     if (!confirm(pick('Delete | حذف') + ` ${p.tag}?`)) return;
-    await del('parts', p.tag); await del('photos', p.tag); dropThumb(p.tag);
+        await del('parts', p.tag); await del('photos', p.tag); dropThumb(p.tag);
     await loadAll(); resetForm(); renderAll(); show('parts');
   };
   $('#scanBtn').onclick = () => 'BarcodeDetector' in window ? startScan() : $('#pn').focus();
@@ -822,7 +831,24 @@ function wire(){
   $('#pCars').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.pCar = b.dataset.id; renderParts(); };
   $$('#pMode button').forEach(b => b.onclick = () => { st.pMode = b.dataset.v; setSeg('pMode', st.pMode); renderParts(); });
   $('#pSearch').oninput = renderParts;
-  $('#pList').onclick = e => { const it = e.target.closest('[data-tag]'); if (it) startEdit(it.dataset.tag); };
+  $('#pList').onclick = async e => {
+    const d = e.target.closest('[data-del]');
+    if (d) {
+      e.stopPropagation();
+      if (!d.classList.contains('arm')) {
+        $$('#pList .delx.arm').forEach(x => { x.classList.remove('arm'); x.innerHTML = ic('trash-2'); });
+        d.classList.add('arm'); d.textContent = pick('Delete? | حذف؟');
+        clearTimeout(d.__t); d.__t = setTimeout(() => { d.classList.remove('arm'); d.innerHTML = ic('trash-2'); }, 4000);
+        return;
+      }
+      const tag = d.dataset.del;
+      await del('parts', tag); await del('photos', tag); dropThumb(tag);
+      if (st.edit === tag) resetForm();
+      await loadAll(); renderAll(); toast(pick('Deleted | تم الحذف') + ' ' + tag);
+      return;
+    }
+    const it = e.target.closest('[data-tag]'); if (it) startEdit(it.dataset.tag);
+  };
 
   $('#readyList').onchange = e => { const c = e.target.dataset.car; if (!c) return; e.target.checked ? shipSel.add(c) : shipSel.delete(c); renderShip(); };
   $('#createShip').onclick = createShipment;
