@@ -105,8 +105,9 @@ header{position:relative;z-index:2;padding:calc(env(safe-area-inset-top) + 10px)
 .htitle{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
 .ylogo{height:64px;width:auto;filter:drop-shadow(0 6px 16px rgba(40,110,255,.35))}
 .hsub{font-size:14px;font-weight:500;color:var(--text2);margin-top:4px;letter-spacing:.3px}
-.lang{font:600 18px/1 var(--font-ar)}
-[dir=rtl] .lang{font:600 14px/1 var(--font);letter-spacing:.5px}
+.langbtn{width:48px;height:48px;flex:none;border-radius:14px;display:grid;place-items:center;filter:drop-shadow(0 4px 12px rgba(37,99,235,.35))}
+.langbtn img{width:34px;height:34px;display:block}
+.langbtn:active{transform:scale(.94)}
 
 main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
 .view{display:none}.view.on{display:block;animation:fade .25s ease}
@@ -289,6 +290,9 @@ nav button[aria-current=page]{border:1px solid rgba(180,230,255,.6);background:v
 .cimg{width:96px;height:56px;background:center/contain no-repeat;flex:none}
 .cimg.own{background-size:cover;border-radius:10px}
 .fields{display:grid;gap:10px}
+.carrow .acts{display:flex;gap:6px;flex:none}
+.carrow .eb{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--g-line2);background:rgba(255,255,255,.08)}
+.carrow .eb .ic{width:18px;height:18px}
 .set{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 0;border-top:1px solid rgba(255,255,255,.1)}
 .grp+.set{border-top:0}
 .set .stk{flex:1;font-size:14.5px}
@@ -311,7 +315,7 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
       <img src="img/yard-logo.webp" alt="Yard" class="ylogo">
       <div class="hsub">Parts Logger | تسجيل القطع</div>
     </div>
-    <button class="tilebtn glass lang" id="langBtn" aria-label="Language">ع</button>
+    <button class="langbtn" id="langBtn" aria-label="English / العربية"><img src="img/lang.webp" alt=""></button>
   </div>
 </header>
 
@@ -471,7 +475,7 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
 <div class="modal" id="m-cars"><div class="sheet glass">
   <h2><i data-ic="car-front"></i>Cars | السيارات<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
   <div class="list" id="carList"></div>
-  <div class="grp">+ New car | سيارة جديدة</div>
+  <div class="grp" id="ncTitle">+ New car | سيارة جديدة</div>
   <div class="fields">
     <div class="row"><input id="ncMake" list="makesList" placeholder="Make | الشركة" autocapitalize="characters" autocomplete="off"><input id="ncModel" list="modelsList" placeholder="Model | الموديل" autocapitalize="characters" autocomplete="off"></div>
     <datalist id="makesList"></datalist><datalist id="modelsList"></datalist>
@@ -480,7 +484,8 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
     <input id="ncColor" placeholder="Colour | اللون" autocomplete="off">
     <input id="ncId" placeholder="Car ID" autocapitalize="characters" autocomplete="off">
     <div class="s" id="ncHint" style="color:var(--text2);font-size:12.5px"></div>
-    <button class="btn pri big" id="ncSave"><i data-ic="plus"></i>Add car | إضافة</button>
+    <button class="btn pri big" id="ncSave"><i data-ic="plus"></i><span id="ncSaveTxt">Add car | إضافة</span></button>
+    <button class="btn hide" id="ncCancel"><i data-ic="x"></i>Cancel | إلغاء</button>
   </div>
 </div></div>
 

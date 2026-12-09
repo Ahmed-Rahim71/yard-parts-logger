@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.4.0';
+const VERSION = '3.5.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -51,7 +51,6 @@ function localizeNode(n){
 function setLang(l){
   LANG = l; localStorage.lang = l;
   document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
-  const b = document.getElementById('langBtn'); if (b) b.textContent = l === 'ar' ? 'EN' : 'ع';
   try { if (cars.length && $('#pd')) renderAll(); } catch {}
   document.querySelectorAll('[data-bi]').forEach(e => e.__pair && renderBi(e));
   localizeNode(document.body); localizeNode(document.head.querySelector('title'));
@@ -789,12 +788,47 @@ function carHint(){
   $('#ncHint').textContent = !md ? '' : MODELS[md] ? pick('✓ Catalog available – part checks on | ✓ الكتالوج متوفر – فحص القطع مفعل') : pick('No catalog – you type part names | بدون كتالوج – تكتب أسماء القطع');
 }
 function renderCars(){
-  $('#carList').innerHTML = cars.map(c => `<div class="it"><div class="grow" style="min-width:0"><div class="n">${esc(c.id)}</div><div class="s">${esc(carLabel(c))}${c.vin ? ' • ' + esc(c.vin) : ''}${c.market ? ' • ' + esc(c.market) : ''}</div></div><span class="st">${parts.filter(p => p.carId === c.id).length}</span></div>`).join('');
+  $('#carList').innerHTML = cars.map(c => `<div class="it carrow"><div class="grow" style="min-width:0"><div class="n">${esc(c.id)}</div><div class="s">${esc(carLabel(c))}${c.vin ? ' • ' + esc(c.vin) : ''}${c.market ? ' • ' + esc(c.market) : ''}</div></div>
+    <span class="st">${parts.filter(p => p.carId === c.id).length}</span>
+    <span class="acts"><button class="eb" data-edit="${esc(c.id)}" aria-label="${pick('Edit | تعديل')}">${ic('pencil')}</button><button class="delx" data-delcar="${esc(c.id)}" aria-label="${pick('Delete | حذف')}">${ic('trash-2')}</button></span></div>`).join('') || '<div class="empty">—</div>';
   $('#makesList').innerHTML = MAKES.map(m => `<option value="${m}">`).join('');
   $('#modelsList').innerHTML = Object.keys(MODELS).map(m => `<option value="${esc(m)}">`).join('');
   carHint();
 }
+let carEdit = null;
+function editCar(id){
+  const c = carById(id); if (!c) return;
+  carEdit = id;
+  $('#ncMake').value = c.make || ''; $('#ncModel').value = c.model || ''; $('#ncYear').value = c.year || ''; $('#ncVin').value = c.vin || '';
+  $('#ncMarket').value = c.market || 'OTHER'; $('#ncColor').value = c.ext || ''; $('#ncId').value = c.id; $('#ncId').disabled = true;
+  $('#ncTitle').textContent = pick('Edit car | تعديل السيارة') + ' – ' + id; $('#ncSaveTxt').textContent = pick('Save changes | حفظ التعديلات');
+  $('#ncCancel').classList.remove('hide'); carHint(); $('#ncMake').scrollIntoView({block:'center', behavior:'smooth'});
+}
+function endCarEdit(){
+  carEdit = null; $('#ncId').disabled = false;
+  ['#ncMake', '#ncModel', '#ncId', '#ncVin', '#ncYear', '#ncColor'].forEach(s => $(s).value = ''); $('#ncMarket').value = 'GCC';
+  $('#ncTitle').textContent = pick('+ New car | سيارة جديدة'); $('#ncSaveTxt').textContent = pick('Add car | إضافة'); $('#ncCancel').classList.add('hide'); carHint();
+}
+async function removeCar(id){
+  const mine = parts.filter(p => p.carId === id);
+  if (mine.some(p => p.shipment)) return toast('✘ ' + pick('This car has shipped parts – it cannot be removed | هذه السيارة لها قطع مشحونة – لا يمكن حذفها'));
+  for (const p of mine) { await del('parts', p.tag); await del('photos', p.tag); dropThumb(p.tag); }
+  await del('photos', 'car|' + id); await del('cars', id); await del('meta', 'seq|' + id);
+  delete carPhotoURL[id];
+  if (carEdit === id) endCarEdit();
+  if (st.car === id) { st.car = null; if (st.edit) resetForm(); }
+  if (st.pCar === id) st.pCar = 'ALL';
+  await loadAll(); renderCars(); renderAll(); toast(pick('Deleted | تم الحذف') + ' ' + id);
+}
 async function addCar(){
+  if (carEdit) {
+    const c = carById(carEdit); if (!c) return endCarEdit();
+    const make = $('#ncMake').value.trim().toUpperCase(), model = $('#ncModel').value.trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!model && !make) { $('#ncModel').focus(); return toast('Model | الموديل'); }
+    Object.assign(c, {make, model:model || make, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim()});
+    await put('cars', c); delete carPhotoURL[c.id]; const id = c.id; endCarEdit();
+    await loadAll(); renderCars(); renderAll(); toast('✔ ' + id); return;
+  }
   const make = $('#ncMake').value.trim().toUpperCase(), model = $('#ncModel').value.trim().toUpperCase().replace(/\s+/g, ' ');
   if (!model && !make) { $('#ncModel').focus(); return toast('Model | الموديل'); }
   carHint();
@@ -917,8 +951,21 @@ function wire(){
   };
 
   $('#menuBtn').onclick = () => openM('m-menu');
-  $('#mCars').onclick = () => { closeM('m-menu'); renderCars(); openM('m-cars'); };
+  $('#mCars').onclick = () => { closeM('m-menu'); endCarEdit(); renderCars(); openM('m-cars'); };
   $('#ncModel').oninput = $('#ncMake').oninput = carHint;
+  $('#ncCancel').onclick = endCarEdit;
+  $('#carList').onclick = async e => {
+    const ed = e.target.closest('[data-edit]'); if (ed) return editCar(ed.dataset.edit);
+    const d = e.target.closest('[data-delcar]'); if (!d) return;
+    const id = d.dataset.delcar, n = parts.filter(p => p.carId === id).length;
+    if (!d.classList.contains('arm')) {
+      $$('#carList .delx.arm').forEach(x => { x.classList.remove('arm'); x.innerHTML = ic('trash-2'); });
+      d.classList.add('arm'); d.textContent = n ? pick(`Delete + ${n} parts? | حذف مع ${n} قطع؟`) : pick('Delete? | حذف؟');
+      clearTimeout(d.__t); d.__t = setTimeout(() => { d.classList.remove('arm'); d.innerHTML = ic('trash-2'); }, 4000);
+      return;
+    }
+    await removeCar(id);
+  };
   wireSettings();
   $('#ncSave').onclick = addCar;
   $('#mBackup').onclick = () => { closeM('m-menu'); backup(); };

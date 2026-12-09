@@ -1,5 +1,5 @@
-const CACHE = 'yardparts-v3.4.0';
-const FILES = ['./', 'index.html', 'app.js', 'data.js', 'icons.js', 'img/sedan.svg', 'img/suv.svg', 'img/genesis.webp', 'img/creta.webp', 'img/tucson.webp', 'img/hyundai-emblem.webp', 'img/yard-logo.webp', 'icons/apple-touch-icon.png', 'manifest.webmanifest', 'vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'yardparts-v3.5.0';
+const FILES = ['./', 'index.html', 'app.js', 'data.js', 'icons.js', 'img/sedan.svg', 'img/suv.svg', 'img/genesis.webp', 'img/creta.webp', 'img/tucson.webp', 'img/hyundai-emblem.webp', 'img/yard-logo.webp', 'img/lang.webp', 'icons/apple-touch-icon.png', 'manifest.webmanifest', 'vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'yardparts-img').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
