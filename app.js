@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.7.0';
+const VERSION = '3.7.1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -819,7 +819,7 @@ function carHint(){
   const mk = $('#ncMake').value.trim().toUpperCase(), md = $('#ncModel').value.trim().toUpperCase();
   const word = (MODELS[md] ? md.split(' ')[0] : (md || mk || 'CAR')).slice(0, 18);
   $('#ncId').placeholder = `CAR-${String(nextCarNo()).padStart(2, '0')} ${word}`.trim();
-  $('#ncHint').textContent = !md ? '' : MODELS[md] ? pick('✓ Catalog available – part checks on | ✓ الكتالوج متوفر – فحص القطع مفعل') : pick('No catalog – you type part names | بدون كتالوج – تكتب أسماء القطع');
+  $('#ncHint').textContent = !md ? '' : MODELS[md] ? pick('✓ Catalog available – part checks on | ✓ الكتالوج متوفر – فحص القطع مفعل') : pick('No catalog – you type part names, or tap Import catalog below | بدون كتالوج – تكتب أسماء القطع، أو اضغط استيراد كتالوج بالأسفل');
 }
 function renderCars(){
   $('#carList').innerHTML = cars.map(c => `<div class="it carrow"><div class="grow" style="min-width:0"><div class="n">${esc(c.id)}</div><div class="s">${esc(carLabel(c))}${c.vin ? ' • ' + esc(c.vin) : ''}${c.market ? ' • ' + esc(c.market) : ''}</div></div>
@@ -827,7 +827,7 @@ function renderCars(){
     <span class="acts"><button class="eb" data-edit="${esc(c.id)}" aria-label="${pick('Edit | تعديل')}">${ic('pencil')}</button><button class="delx" data-delcar="${esc(c.id)}" aria-label="${pick('Delete | حذف')}">${ic('trash-2')}</button></span></div>`).join('') || '<div class="empty">—</div>';
   $('#makesList').innerHTML = MAKES.map(m => `<option value="${m}">`).join('');
   $('#modelsList').innerHTML = Object.keys(MODELS).map(m => `<option value="${esc(m)}">`).join('');
-  carHint();
+  carHint(); renderCatList();
 }
 let carEdit = null;
 function editCar(id){
@@ -1160,7 +1160,7 @@ async function saveCatalog(){
     st.car = id;
   }
   catDraft = null; busy(false);
-  await loadAll(); renderAll(); closeM('m-catimp'); renderSettings(); toast('✔ ' + model);
+  await loadAll(); renderAll(); closeM('m-catimp'); renderCars(); renderSettings(); toast('✔ ' + model);
 }
 async function catTemplate(){
   busy(true);
