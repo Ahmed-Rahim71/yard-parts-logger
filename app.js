@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.5.0';
+const VERSION = '3.6.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -69,14 +69,10 @@ const RECEIVED = {yes:'✔ Received | استلمت', missing:'✘ Missing | مف
 let dbp;
 function db(){
   return dbp ||= new Promise((res, rej) => {
-    const r = indexedDB.open('yardlog', 1);
+    const r = indexedDB.open('yardlog', 2);
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('parts', {keyPath:'tag'});
-      d.createObjectStore('cars', {keyPath:'id'});
-      d.createObjectStore('ships', {keyPath:'id'});
-      d.createObjectStore('photos');
-      d.createObjectStore('meta');
+      const d = r.result, mk = (n, o) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o); };
+      mk('parts', {keyPath:'tag'}); mk('cars', {keyPath:'id'}); mk('ships', {keyPath:'id'}); mk('photos'); mk('meta'); mk('outbox', {autoIncrement:true});
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -93,9 +89,25 @@ async function tx(store, mode, fn){
   });
 }
 const all = st => tx(st, 'readonly', s => s.getAll());
-const put = (st, v, k) => tx(st, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k));
+const putRaw = (st, v, k) => tx(st, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k));
 const get = (st, k) => tx(st, 'readonly', s => s.get(k));
-const del = (st, k) => tx(st, 'readwrite', s => s.delete(k));
+const delRaw = (st, k) => tx(st, 'readwrite', s => s.delete(k));
+/* every local change to cars, parts and shipments is also queued for Google Drive sync */
+const SYNCED = {parts:'part', cars:'car', ships:'ship'};
+async function put(st, v, k){
+  if (SYNCED[st]) v.updated = new Date().toISOString();
+  await putRaw(st, v, k);
+  if (!SYNC.on()) return;
+  if (SYNCED[st]) await SYNC.queue({kind:SYNCED[st], id:v.tag || v.id, op:'put', data:v, ts:v.updated});
+  else if (st === 'photos') await SYNC.queue({kind:'photo', id:k, op:'up', ts:new Date().toISOString()});
+}
+async function del(st, k){
+  await delRaw(st, k);
+  if (!SYNCED[st]) return;
+  const ts = new Date().toISOString();
+  await putRaw('meta', ts, 'tomb|' + SYNCED[st] + '|' + k);
+  if (SYNC.on()) await SYNC.queue({kind:SYNCED[st], id:k, op:'del', data:null, ts});
+}
 
 /* ---------- reference data ---------- */
 const S = window.SEED;
@@ -175,7 +187,7 @@ async function loadAll(){
 
 async function seed(){
   const seeded = await get('meta', 'seededCars') || [];
-  for (const c of S.cars) if (!seeded.includes(c.id)) { await put('cars', c); seeded.push(c.id); }
+  for (const c of S.cars) if (!seeded.includes(c.id)) { await putRaw('cars', c); seeded.push(c.id); }
   await put('meta', seeded, 'seededCars');
 }
 
@@ -331,11 +343,13 @@ async function startEdit(tag){
   renderPD(); show('log'); scrollTo(0, 0);
 }
 async function nextTag(carId){
-  const key = 'seq|' + carId;
-  const used = parts.filter(p => p.carId === carId).map(p => p.seq || 0);
-  const n = Math.max(await get('meta', key) || 0, ...used, 0) + 1;
-  await put('meta', n, key);
-  return {seq:n, tag:`D${carNo(carId)}-${String(n).padStart(4, '0')}`};
+  const L = SYNC.on() ? SYNC.cfg().letter : '';
+  const key = 'seq|' + carId + (L ? '|' + L : ''), pre = `D${carNo(carId)}-${L}`;
+  const used = parts.filter(p => p.carId === carId && p.tag.startsWith(pre) && /^\d+$/.test(p.tag.slice(pre.length))).map(p => p.seq || 0);
+  let n = Math.max(await get('meta', key) || 0, ...used, 0) + 1;
+  while (parts.some(p => p.tag === pre + String(n).padStart(4, '0'))) n++;
+  await putRaw('meta', n, key);
+  return {seq:n, tag:pre + String(n).padStart(4, '0')};
 }
 async function save(){
   if (st.saving) return;
@@ -361,6 +375,7 @@ async function doSave(){
     if (st.photo) await put('photos', st.photo, p.tag); else await del('photos', p.tag);
     dropThumb(p.tag);
   }
+  if (st.photoChanged || !st.edit) p.photoVer = st.photo ? Date.now() : 0;
   p.hasPhoto = !!st.photo;
   await put('parts', p);
   await loadAll();
@@ -840,8 +855,149 @@ async function addCar(){
   await loadAll(); st.car = id; renderAll(); closeM('m-cars'); toast('✔ ' + id);
 }
 
+/* ---------- Google Drive sync ---------- */
+const SYNC = {
+  busy:false, err:'', t:null,
+  cfg(){ return {url:localStorage.syncUrl || '', key:localStorage.syncKey || '', letter:localStorage.syncLetter || ''}; },
+  on(){ const c = this.cfg(); return !!(c.url && c.key && c.letter); },
+  dev(){ return localStorage.syncDev ||= (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); },
+  async queue(e){ await tx('outbox', 'readwrite', s => s.add(e)); this.soon(); },
+  soon(ms = 3000){ if (!this.on()) return; clearTimeout(this.t); this.t = setTimeout(() => this.run(), ms); },
+  async call(body, cfg = this.cfg()){
+    const r = await fetch(cfg.url, {method:'POST', body:JSON.stringify({...body, key:cfg.key, device:this.dev(), letter:cfg.letter}), redirect:'follow'});
+    let j; try { j = await r.json(); } catch { throw new Error(pick('No answer from Google – check the link | لا يوجد رد من جوجل – تحقق من الرابط')); }
+    if (!j.ok) throw new Error(j.error === 'wrong password' ? pick('Wrong password | كلمة المرور خاطئة') : j.error);
+    return j;
+  },
+  async pending(){ return tx('outbox', 'readonly', s => s.count()); },
+  async run(manual){
+    if (!this.on() || this.busy) return;
+    if (!navigator.onLine) { if (manual) toast(pick('Offline – will sync later | غير متصل – ستتم المزامنة لاحقاً')); return; }
+    this.busy = true; renderSyncDot();
+    let changed = false;
+    try {
+      // 1. send local changes
+      for (;;) {
+        const [keys, evs] = await Promise.all([tx('outbox', 'readonly', s => s.getAllKeys(null, 80)), tx('outbox', 'readonly', s => s.getAll(null, 80))]);
+        if (!keys.length) break;
+        const rows = [], photos = [];
+        evs.forEach((e, i) => (e.kind === 'photo' ? photos : rows).push([keys[i], e]));
+        if (rows.length) await this.call({action:'push', events:rows.map(r => r[1])});
+        for (const [k, e] of photos) {
+          const blob = await get('photos', e.id);
+          if (blob) await this.call({action:'photoUp', name:photoName(e.id), mime:blob.type || 'image/jpeg', b64:await b64of(blob)});
+          await delRaw('outbox', k);
+        }
+        await tx('outbox', 'readwrite', s => rows.forEach(r => s.delete(r[0])));
+      }
+      // 2. get changes from the other phones
+      let since = await get('meta', 'syncCursor') || 0;
+      const need = new Set(await get('meta', 'needPhotos') || []);
+      for (;;) {
+        const j = await this.call({action:'pull', since});
+        for (const ev of j.rows) if (ev.device !== this.dev()) changed = (await applyRemote(ev, need)) || changed;
+        since = j.next; await putRaw('meta', since, 'syncCursor');
+        if (!j.more) break;
+      }
+      // 3. download new photos
+      await putRaw('meta', [...need], 'needPhotos');
+      for (const key of [...need]) {
+        const j = await this.call({action:'photoGet', name:photoName(key)});
+        if (j.b64) { await putRaw('photos', await (await fetch(`data:${j.mime || 'image/jpeg'};base64,${j.b64}`)).blob(), key); changed = true; }
+        if (key.startsWith('car|')) delete carPhotoURL[key.slice(4)]; else dropThumb(key);
+        need.delete(key); await putRaw('meta', [...need], 'needPhotos');
+      }
+      this.err = ''; localStorage.syncLast = new Date().toISOString();
+      if (manual) toast(pick('✔ Synced | ✔ تمت المزامنة'));
+    } catch (e) {
+      this.err = e.message || String(e);
+      if (manual) toast('✘ ' + this.err);
+    } finally {
+      this.busy = false;
+      if (changed) { await loadAll(); if (!st.edit) renderAll(); else { renderBadges(); } }
+      renderSyncDot(); if ($('#m-settings').classList.contains('on')) renderSyncBox();
+    }
+  }
+};
+const photoName = key => key.startsWith('car|') ? 'car_' + key.slice(4) + '.jpg' : key + '.jpg';
+const b64of = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+async function applyRemote(ev, need){
+  const store = {part:'parts', car:'cars', ship:'ships'}[ev.kind]; if (!store) return false;
+  const ts = typeof ev.ts === 'string' ? ev.ts : new Date(ev.ts).toISOString();
+  const cur = await get(store, ev.id), tomb = await get('meta', 'tomb|' + ev.kind + '|' + ev.id);
+  if (ev.op === 'del') {
+    if (cur && (cur.updated || '') > ts) return false;
+    if (!tomb || tomb < ts) await putRaw('meta', ts, 'tomb|' + ev.kind + '|' + ev.id);
+    if (!cur) return false;
+    await delRaw(store, ev.id);
+    if (ev.kind === 'part') { await delRaw('photos', ev.id); dropThumb(ev.id); if (st.edit === ev.id) resetForm(); }
+    if (ev.kind === 'car') { await delRaw('photos', 'car|' + ev.id); delete carPhotoURL[ev.id]; }
+    return true;
+  }
+  const d = ev.data; if (!d) return false;
+  const u = d.updated || '';
+  if (tomb && tomb >= u) return false;
+  if (cur && (cur.updated || '') >= u) return false;
+  await putRaw(store, d);
+  const key = ev.kind === 'part' ? d.tag : ev.kind === 'car' ? 'car|' + d.id : null;
+  if (key) {
+    if (d.hasPhoto && d.photoVer && d.photoVer !== cur?.photoVer) need.add(key);
+    else if (!d.hasPhoto && cur?.hasPhoto) { await delRaw('photos', key); need.delete(key); if (ev.kind === 'part') dropThumb(key); else delete carPhotoURL[d.id]; }
+  }
+  return true;
+}
+async function syncConnect(){
+  const url = $('#syUrl').value.trim(), key = $('#syKey').value.trim(), letter = $('#syLetter').value;
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) && location.hostname !== 'localhost') return toast(pick('Paste the Web app link from Google | الصق رابط تطبيق الويب من جوجل'));
+  if (!key) return toast(pick('Password | كلمة المرور'));
+  busy(true);
+  try {
+    const j = await SYNC.call({action:'ping'}, {url, key, letter});
+    if (j.taken) throw new Error(pick(`Letter ${letter} is used by another phone. Used: ${j.used.join(', ')} | الحرف ${letter} مستخدم في هاتف آخر. المستخدم: ${j.used.join(', ')}`));
+    Object.assign(localStorage, {syncUrl:url, syncKey:key, syncLetter:letter, syncSheet:j.sheet || ''});
+    if (!await get('meta', 'syncInit')) {
+      const [cs, ps, ss, pk] = await Promise.all([all('cars'), all('parts'), all('ships'), tx('photos', 'readonly', s => s.getAllKeys())]);
+      await tx('outbox', 'readwrite', s => {
+        cs.forEach(c => s.add({kind:'car', id:c.id, op:'put', data:c, ts:c.updated || ''}));
+        ss.forEach(x => s.add({kind:'ship', id:x.id, op:'put', data:x, ts:x.updated || ''}));
+        ps.forEach(p => s.add({kind:'part', id:p.tag, op:'put', data:p, ts:p.updated || ''}));
+        pk.forEach(k => s.add({kind:'photo', id:k, op:'up', ts:''}));
+      });
+      await putRaw('meta', 1, 'syncInit');
+    }
+    busy(false); renderSyncBox(); await SYNC.run(true);
+  } catch (e) { busy(false); toast('✘ ' + (e.message || e)); }
+}
+async function syncDisconnect(){
+  if (!confirm(pick('Stop syncing this phone? Your data stays on the phone. | إيقاف المزامنة لهذا الهاتف؟ تبقى بياناتك على الهاتف.'))) return;
+  ['syncUrl', 'syncKey', 'syncSheet', 'syncLast'].forEach(k => localStorage.removeItem(k));
+  await tx('outbox', 'readwrite', s => s.clear()); await delRaw('meta', 'syncInit'); await delRaw('meta', 'syncCursor');
+  renderSyncBox(); renderSyncDot();
+}
+async function renderSyncDot(){
+  const b = $('#menuBtn'); if (!b) return;
+  let d = b.querySelector('.sdot'); if (!d) { d = document.createElement('span'); d.className = 'sdot'; b.appendChild(d); }
+  if (!SYNC.on()) { d.className = 'sdot hide'; return; }
+  const n = await SYNC.pending();
+  d.className = 'sdot ' + (SYNC.err ? 'bad' : SYNC.busy || n ? 'wait' : 'ok');
+}
+async function renderSyncBox(){
+  const on = SYNC.on(), c = SYNC.cfg();
+  $('#syOff').classList.toggle('hide', on); $('#syOn').classList.toggle('hide', !on);
+  if (!on) {
+    $('#syLetter').innerHTML = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('').map(x => `<option ${x === (c.letter || 'A') ? 'selected' : ''}>${x}</option>`).join('');
+    if (c.url) $('#syUrl').value = c.url;
+    return;
+  }
+  const n = await SYNC.pending(), last = localStorage.syncLast;
+  $('#syState').innerHTML = `<b>${pick('Phone | الهاتف')} ${esc(c.letter)}</b> · ${SYNC.busy ? pick('Syncing… | جارٍ المزامنة…') : last ? pick('Last sync | آخر مزامنة') + ' ' + new Date(last).toLocaleTimeString(LANG === 'ar' ? 'ar' : 'en-GB', {hour:'2-digit', minute:'2-digit'}) : '—'} · ${n} ${pick('waiting | بالانتظار')}` +
+    (SYNC.err ? `<div style="color:#ffb3ad;margin-top:4px">✘ ${esc(SYNC.err)}</div>` : '');
+  $('#sySheet').classList.toggle('hide', !localStorage.syncSheet);
+}
+
 /* ---------- settings ---------- */
 async function renderSettings(){
+  renderSyncBox();
   $$('#sLang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
   $('#sGrade').value = CFG.grade || '';
   [['#sReqGrade', 'reqGrade'], ['#sKeepBox', 'keepBox'], ['#sVibe', 'vibe']].forEach(([s, k]) => $(s).setAttribute('aria-checked', !!CFG[k]));
@@ -856,6 +1012,11 @@ async function renderSettings(){
   $('#sVer').textContent = 'Yard v' + VERSION;
 }
 function wireSettings(){
+  $('#syConnect').onclick = syncConnect;
+  $('#syNow').onclick = () => SYNC.run(true);
+  $('#syOffBtn').onclick = syncDisconnect;
+  $('#sySheet').onclick = () => window.open(localStorage.syncSheet, '_blank');
+  $('#syGuide').onclick = () => window.open('sync/setup.html', '_blank');
   $('#mSettings').onclick = () => { closeM('m-menu'); renderSettings(); openM('m-settings'); };
   $('#sLang').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { setLang(b.dataset.v); renderSettings(); } };
   $('#sGrade').onchange = e => { CFG.grade = e.target.value; saveCfg(); if (!st.edit && !$('#pn').value) { st.grade = CFG.grade || null; setSeg('grade', CFG.grade); } };
@@ -867,7 +1028,7 @@ function wireSettings(){
   $('#sWipe').onclick = async () => {
     if (!confirm(pick('Erase ALL cars, parts, photos and shipments from this phone? | مسح كل السيارات والقطع والصور والشحنات من هذا الهاتف؟'))) return;
     if (!confirm(pick('This cannot be undone. Make a backup first. Erase now? | لا يمكن التراجع. هل تريد المسح الآن؟'))) return;
-    for (const s of ['parts', 'cars', 'ships', 'photos', 'meta']) await tx(s, 'readwrite', x => x.clear());
+    for (const s of ['parts', 'cars', 'ships', 'photos', 'meta', 'outbox']) await tx(s, 'readwrite', x => x.clear());
     localStorage.removeItem('lastCar'); location.reload();
   };
 }
@@ -890,7 +1051,7 @@ function wire(){
   $('#carCard').onclick = openPick;
   $('#carPick').onclick = e => { const it = e.target.closest('[data-car]'); if (!it) return; st.car = it.dataset.car; localStorage.lastCar = st.car; closeM('m-carpick'); renderCarCard(); renderPD(); };
   $('#carPhotoIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !st.car) return; busy(true);
-    try { await put('photos', await shrink(f, 900), 'car|' + st.car); delete carPhotoURL[st.car]; await resolveCarImg(carById(st.car)); await renderCarPick(); renderCarCard(); } catch { toast('✘'); } busy(false); };
+    try { await put('photos', await shrink(f, 900), 'car|' + st.car); const cc = carById(st.car); if (cc) { cc.hasPhoto = true; cc.photoVer = Date.now(); await put('cars', cc); } delete carPhotoURL[st.car]; await resolveCarImg(carById(st.car)); await renderCarPick(); renderCarCard(); } catch { toast('✘'); } busy(false); };
   $('#addCarBtn').onclick = () => { closeM('m-carpick'); renderCars(); openM('m-cars'); };
   $('#gradeSel').onchange = e => { st.grade = e.target.value; setSeg('grade', st.grade); };
   const stepCar = d => { if (st.edit) return toast('✎ ' + st.edit); if (cars.length < 2) return; st.car = carAt(d).id; localStorage.lastCar = st.car; renderCarCard(); renderPD(); };
@@ -986,6 +1147,10 @@ function wire(){
   st.car = carById(localStorage.lastCar) ? localStorage.lastCar : cars[0]?.id;
   resetForm(); renderAll();
   navigator.storage?.persist?.();
+  renderSyncDot(); SYNC.soon(800);
+  addEventListener('online', () => SYNC.soon(500));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) SYNC.soon(500); });
+  setInterval(() => { if (!document.hidden) SYNC.run(); }, 90000);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   setTimeout(() => loadLibs().catch(() => {}), 1500);
 })();

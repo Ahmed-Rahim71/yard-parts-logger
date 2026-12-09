@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yard – Sync setup</title>
+<style>
+  body{margin:0;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;color:#fff;
+    background:radial-gradient(110% 55% at 0% 0%,rgba(0,200,244,.25),transparent 60%),radial-gradient(90% 50% at 100% 100%,rgba(120,69,245,.28),transparent 70%),linear-gradient(180deg,#13305a,#081A33);min-height:100vh}
+  main{max-width:720px;margin:0 auto;padding:24px 18px 60px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+  header img{width:56px;height:56px}
+  h1{font-size:24px;margin:0}
+  .lang{margin-inline-start:auto;border:1px solid rgba(200,225,255,.35);background:rgba(255,255,255,.1);color:#fff;border-radius:12px;padding:8px 14px;font:inherit;cursor:pointer}
+  .card{background:linear-gradient(145deg,rgba(180,215,255,.18),rgba(90,130,190,.08) 55%,rgba(120,95,220,.12));border:1px solid rgba(200,225,255,.3);border-radius:22px;padding:16px 18px;margin:14px 0}
+  ol{padding-inline-start:22px;margin:0}
+  li{margin:10px 0}
+  b{color:#9fe6ff}
+  code{background:rgba(0,0,0,.3);padding:1px 6px;border-radius:6px}
+  .btn{display:inline-block;border:0;border-radius:999px;padding:12px 20px;font:600 16px inherit;color:#fff;cursor:pointer;
+    background:linear-gradient(145deg,#00C8F4,#2563EB,#7845F5);box-shadow:0 4px 16px rgba(37,99,235,.3);text-decoration:none}
+  pre{max-height:220px;overflow:auto;background:rgba(0,0,0,.35);border-radius:14px;padding:12px;font-size:12px;direction:ltr;text-align:left}
+  .note{color:#cfdcf0;font-size:14px}
+  [lang=ar] .en, [lang=en] .ar{display:none}
+  [lang=ar] body{direction:rtl}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="../img/yard-logo.webp" alt="Yard"><h1><span class="en">Sync phones with Google Drive</span><span class="ar">مزامنة الهواتف عبر جوجل درايف</span></h1>
+    <button class="lang" id="lang">العربية</button></header>
+  <p class="note"><span class="en">Do this once, on a computer, signed in to your Google account. It takes about 5 minutes and is free.</span>
+    <span class="ar">قم بذلك مرة واحدة على الكمبيوتر وأنت مسجل في حساب جوجل. يستغرق حوالي ٥ دقائق ومجاني.</span></p>
+
+  <div class="card">
+    <p style="margin-top:0"><b class="en">Step 1 – Copy the script</b><b class="ar">الخطوة ١ – انسخ السكربت</b></p>
+    <button class="btn" id="copy"><span class="en">Copy script</span><span class="ar">نسخ السكربت</span></button>
+    <span id="copied" class="note"></span>
+    <pre id="code">…</pre>
+  </div>
+
+  <div class="card">
+    <p style="margin-top:0"><b class="en">Step 2 – Put it in your Google account</b><b class="ar">الخطوة ٢ – ضعه في حساب جوجل</b></p>
+    <ol class="en">
+      <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" style="color:#9fe6ff">script.google.com</a> (a new project opens).</li>
+      <li>Delete the text that is there, then paste the script.</li>
+      <li>On the line <code>const PASSWORD = 'change-me';</code> change <code>change-me</code> to your own password. Keep the quotes.</li>
+      <li>Click the disk icon to <b>Save</b>. Name the project <b>Yard Sync</b>.</li>
+    </ol>
+    <ol class="ar">
+      <li>افتح <a href="https://script.google.com/home/projects/create" target="_blank" style="color:#9fe6ff">script.google.com</a> (يفتح مشروع جديد).</li>
+      <li>احذف النص الموجود ثم الصق السكربت.</li>
+      <li>في السطر <code>const PASSWORD = 'change-me';</code> غيّر <code>change-me</code> إلى كلمة مرور خاصة بك. اترك علامات الاقتباس.</li>
+      <li>اضغط أيقونة الحفظ واسم المشروع <b>Yard Sync</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <p style="margin-top:0"><b class="en">Step 3 – Publish it</b><b class="ar">الخطوة ٣ – انشره</b></p>
+    <ol class="en">
+      <li>Click <b>Deploy</b> (top right), then <b>New deployment</b>.</li>
+      <li>Click the gear next to "Select type" and choose <b>Web app</b>.</li>
+      <li>Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>. Click <b>Deploy</b>.</li>
+      <li>Click <b>Authorize access</b> and pick your Google account. If you see "Google hasn't verified this app", click <b>Advanced</b>, then <b>Go to Yard Sync</b>, then <b>Allow</b>. This is your own script, so it is safe.</li>
+      <li>Copy the <b>Web app URL</b> (it starts with https://script.google.com/macros/s/…).</li>
+    </ol>
+    <ol class="ar">
+      <li>اضغط <b>Deploy</b> (أعلى اليمين) ثم <b>New deployment</b>.</li>
+      <li>اضغط الترس بجانب "Select type" واختر <b>Web app</b>.</li>
+      <li>اختر <b>Execute as: Me</b> و <b>Who has access: Anyone</b> ثم اضغط <b>Deploy</b>.</li>
+      <li>اضغط <b>Authorize access</b> واختر حسابك. إذا ظهرت رسالة "Google hasn't verified this app" اضغط <b>Advanced</b> ثم <b>Go to Yard Sync</b> ثم <b>Allow</b>. هذا سكربتك الخاص وهو آمن.</li>
+      <li>انسخ <b>Web app URL</b> (يبدأ بـ https://script.google.com/macros/s/…).</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <p style="margin-top:0"><b class="en">Step 4 – Connect each phone</b><b class="ar">الخطوة ٤ – اربط كل هاتف</b></p>
+    <ol class="en">
+      <li>In Yard open <b>Menu → Settings → Sync phones</b>.</li>
+      <li>Paste the Web app URL, type your password, and pick a <b>different letter for each phone</b> (A, B, C…).</li>
+      <li>Tap <b>Connect</b>. The first phone uploads everything it has. The others then download it.</li>
+    </ol>
+    <ol class="ar">
+      <li>في Yard افتح <b>القائمة ← الإعدادات ← مزامنة الهواتف</b>.</li>
+      <li>الصق الرابط واكتب كلمة المرور واختر <b>حرفاً مختلفاً لكل هاتف</b> (A، B، C…).</li>
+      <li>اضغط <b>ربط</b>. أول هاتف يرفع كل بياناته ثم تنزل للهواتف الأخرى.</li>
+    </ol>
+    <p class="note en">Your Drive gets a sheet called <b>Yard Data</b> (tabs: Parts, Cars, Shipments, Log) and a folder called <b>Yard Photos</b>. Don't rename or edit the Log tab. Phones keep working offline and sync when they have signal.</p>
+    <p class="note ar">سيظهر في درايف جدول باسم <b>Yard Data</b> (القطع، السيارات، الشحنات، السجل) ومجلد باسم <b>Yard Photos</b>. لا تعدّل صفحة Log. تعمل الهواتف بدون إنترنت وتتزامن عند توفر الشبكة.</p>
+  </div>
+</main>
+<script>
+  const html = document.documentElement, L = localStorage.lang === 'ar' ? 'ar' : 'en';
+  const setL = l => { html.lang = l; document.getElementById('lang').textContent = l === 'ar' ? 'English' : 'العربية'; };
+  setL(L); document.getElementById('lang').onclick = () => setL(html.lang === 'ar' ? 'en' : 'ar');
+  let src = '';
+  fetch('Code.gs').then(r => r.text()).then(t => { src = t; document.getElementById('code').textContent = t; });
+  document.getElementById('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(src); }
+    catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('code')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+    document.getElementById('copied').textContent = html.lang === 'ar' ? ' ✔ تم النسخ' : ' ✔ Copied';
+  };
+</script>
+</body>
+</html>

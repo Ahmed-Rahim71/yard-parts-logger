@@ -293,6 +293,9 @@ nav button[aria-current=page]{border:1px solid rgba(180,230,255,.6);background:v
 .carrow .acts{display:flex;gap:6px;flex:none}
 .carrow .eb{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--g-line2);background:rgba(255,255,255,.08)}
 .carrow .eb .ic{width:18px;height:18px}
+.tilebtn{position:relative}
+.sdot{position:absolute;top:6px;inset-inline-end:6px;width:10px;height:10px;border-radius:50%;border:2px solid #0c2245}
+.sdot.ok{background:#43d17a}.sdot.wait{background:#ffc35a}.sdot.bad{background:#ff6b61}
 .set{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 0;border-top:1px solid rgba(255,255,255,.1)}
 .grp+.set{border-top:0}
 .set .stk{flex:1;font-size:14.5px}
@@ -498,6 +501,23 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   <div class="set"><span class="stk">Keep box for next part | إبقاء الصندوق للقطعة التالية</span><button class="switch" id="sKeepBox" role="switch" aria-checked="true"></button></div>
   <div class="set"><span class="stk">Vibrate on save | اهتزاز عند الحفظ</span><button class="switch" id="sVibe" role="switch" aria-checked="true"></button></div>
   <div class="set"><span class="stk">Shipment prefix | بادئة الشحنة</span><input id="sShipPfx" class="ltr" style="max-width:120px" autocomplete="off"></div>
+  <div class="grp">Sync phones (Google Drive) | مزامنة الهواتف (جوجل درايف)</div>
+  <div id="syOff">
+    <div class="fields">
+      <input id="syUrl" class="ltr" placeholder="Web app link (https://script.google.com/…) | رابط تطبيق الويب" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="row"><input id="syKey" type="password" placeholder="Password | كلمة المرور" autocomplete="off"><select id="syLetter" aria-label="Phone letter | حرف الهاتف" style="max-width:110px"></select></div>
+      <div class="s" style="color:var(--text2);font-size:12.5px">Each phone needs its own letter. New tags look like D04-A0001. | لكل هاتف حرف خاص. ستكون الأرقام مثل D04-A0001.</div>
+      <div class="row"><button class="btn pri grow" id="syConnect"><i data-ic="share-2"></i>Connect | ربط</button><button class="btn grow" id="syGuide"><i data-ic="book-open"></i>Setup guide | طريقة الإعداد</button></div>
+    </div>
+  </div>
+  <div id="syOn" class="hide">
+    <div class="s" id="syState" style="font-size:13.5px;color:var(--text2)"></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <button class="btn sm pri grow" id="syNow"><i data-ic="undo-2"></i>Sync now | مزامنة الآن</button>
+      <button class="btn sm grow" id="sySheet"><i data-ic="file-spreadsheet"></i>Open Sheet | فتح الجدول</button>
+      <button class="btn sm grow" id="syOffBtn"><i data-ic="x"></i>Disconnect | فصل</button>
+    </div>
+  </div>
   <div class="grp">Data on this phone | البيانات على الهاتف</div>
   <div class="stats" id="sStats"></div>
   <div class="s" id="sStore" style="color:var(--text2);font-size:12.5px;margin-top:10px"></div>
