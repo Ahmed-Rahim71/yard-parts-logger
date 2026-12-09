@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Yard Parts">
+<title>Yard Parts Logger</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--navy:#0b2a5b;--navy2:#123b7a;--bg:#eef1f6;--card:#fff;--line:#dfe4ec;--txt:#1b2533;--mut:#6b7686;--ok:#1d8a4e;--okbg:#e5f5ec;--warn:#b26a00;--warnbg:#fff3dd;--bad:#c0322b;--badbg:#fde8e7;--acc:#1f6feb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+header .logo{font-weight:800;letter-spacing:.5px;font-size:13px;opacity:.85}
+header h1{margin:0;font-size:17px;font-weight:700;flex:1}
+header h1 small{display:block;font-size:12px;font-weight:500;opacity:.75}
+.iconbtn{background:none;border:0;color:inherit;font-size:22px;padding:6px 8px;border-radius:8px}
+.iconbtn:active{background:rgba(255,255,255,.15)}
+main{padding:12px 12px calc(84px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(10,30,60,.08)}
+.ct{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:10px;font-size:14px}
+.num{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;display:inline-grid;place-items:center;font-size:13px;flex:none}
+.ct .ar{margin-inline-start:auto;font-weight:600;color:var(--mut);direction:rtl}
+select,input,textarea{width:100%;font:inherit;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:inherit}
+select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{min-width:0}
+.grow{flex:1}
+.sub{color:var(--mut);font-size:13px;margin-top:6px}
+.btn{border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;background:#e7ecf4;color:var(--navy);white-space:nowrap}
+.btn:active{filter:brightness(.92)}
+.btn.pri{background:var(--navy);color:#fff}
+.btn.big{width:100%;padding:15px;font-size:17px;border-radius:12px}
+.btn.danger{background:var(--badbg);color:var(--bad)}
+.btn.sm{padding:7px 10px;font-size:13px}
+.btn:disabled{opacity:.45}
+#pn{font-size:20px;font-weight:700;letter-spacing:1px;text-transform:uppercase;font-family:ui-monospace,Menlo,Consolas,monospace}
+.pd .name{font-size:17px;font-weight:700}
+.pd .fn{color:var(--mut);margin-top:2px}
+.pd .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-block;padding:3px 9px;border-radius:20px;background:#eef2f8;color:#334;font-size:12.5px;font-weight:600}
+.badge{display:block;margin-top:10px;padding:9px 11px;border-radius:10px;font-weight:700;font-size:14px}
+.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}
+.empty{color:var(--mut);text-align:center;padding:10px 0}
+.seg{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:6px}
+.seg button{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:9px 4px;font:inherit;font-size:13px;color:var(--txt);line-height:1.2}
+.seg button b{display:block;font-size:17px}
+.seg button.on{border-color:var(--navy);background:var(--navy);color:#fff}
+.seg.yn button.on.y{background:var(--ok);border-color:var(--ok)}
+.seg.yn button.on.n{background:var(--bad);border-color:var(--bad)}
+.stepper{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.stepper button{border:0;background:#f2f5fa;width:42px;height:44px;font-size:20px;color:var(--navy)}
+.stepper input{border:0;width:46px;text-align:center;padding:0;font-weight:700;border-radius:0}
+.lbl{font-size:12px;color:var(--mut);margin:0 0 4px 2px;font-weight:600}
+.photo{display:grid;place-items:center;border:2px dashed var(--line);border-radius:12px;min-height:110px;color:var(--mut);position:relative;overflow:hidden;font-size:30px}
+.photo img{width:100%;max-height:200px;object-fit:cover;display:block}
+.photox{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:50%;width:30px;height:30px;font-size:16px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:8px 0 9px;font:inherit;font-size:12px;color:var(--mut);font-weight:600}
+nav button i{display:block;font-style:normal;font-size:21px;line-height:1.2}
+nav button.on{color:var(--navy)}
+nav button .cnt{position:relative;top:-8px;font-size:11px!important;background:var(--bad);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;margin-inline-start:3px}
+.editbar{display:none;background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-weight:700;align-items:center;gap:8px}
+.editing .editbar{display:flex}
+.list .it{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.list .it:first-child{border-top:0}
+.thumb{width:54px;height:54px;border-radius:9px;background:#eef2f8 center/cover;flex:none;display:grid;place-items:center;color:#9aa;font-size:20px}
+.it .t{font-weight:800;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--navy)}
+.it .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .s{font-size:12.5px;color:var(--mut)}
+.it .r{margin-inline-start:auto;text-align:end;flex:none}
+.st{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:12px;display:inline-block}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+.chips button{border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;color:var(--txt)}
+.chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.grp{font-size:12px;font-weight:800;color:var(--navy);letter-spacing:.4px;margin:14px 0 2px;text-transform:uppercase}
+.ck .it{padding:8px 0}
+.prog{height:8px;background:#e6eaf1;border-radius:6px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#f4f6fa;border-radius:10px;padding:8px;text-align:center}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:11.5px;color:var(--mut)}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,20,40,.55);display:none;align-items:flex-end;justify-content:center}
+.modal.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:640px;max-height:88vh;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));overflow:auto}
+.sheet h2{margin:2px 0 12px;font-size:17px;display:flex;align-items:center}
+.sheet h2 .iconbtn{margin-inline-start:auto;color:var(--mut)}
+.tagbig{font:800 44px/1.1 ui-monospace,Menlo,monospace;text-align:center;color:var(--navy);border:3px solid var(--navy);border-radius:14px;padding:16px 8px;margin:8px 0 14px;letter-spacing:2px}
+.menu button{display:flex;width:100%;text-align:start;border:0;background:none;padding:14px 6px;font:inherit;font-size:16px;border-top:1px solid var(--line);gap:12px;color:var(--txt)}
+.menu button:first-child{border-top:0}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1b2533;color:#fff;padding:10px 16px;border-radius:24px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+.shp .it{align-items:flex-start}
+.shp .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+video#scanv{width:100%;border-radius:12px;background:#000;max-height:50vh;object-fit:cover}
+.busy{position:fixed;inset:0;z-index:70;background:rgba(255,255,255,.7);display:none;place-items:center;font-weight:700;color:var(--navy)}
+.busy.on{display:grid}
+.hide{display:none!important}
+.fields{display:grid;gap:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="grow">
+    <div class="logo">Ⓗ HYUNDAI</div>
+    <h1 id="htitle">Yard Parts Logger <small>تسجيل القطع</small></h1>
+  </div>
+  <button class="iconbtn" id="menuBtn" aria-label="Menu">⋮</button>
+</header>
+
+<main>
+<!-- LOG -->
+<section class="view on" id="v-log">
+  <div class="editbar"><span class="grow">✎ <span id="editTag"></span></span><button class="btn sm danger" id="delBtn">Delete | حذف</button><button class="btn sm" id="cancelEdit">✕</button></div>
+
+  <div class="card">
+    <div class="ct"><span class="num">1</span>Car<span class="ar">السيارة</span></div>
+    <select id="car"></select>
+    <div class="sub" id="carSub"></div>
+  </div>
+
+  <div class="card">
+    <div class="ct"><span class="num">2</span>Part number<span class="ar">رقم القطعة</span></div>
+    <div class="row">
+      <input id="pn" class="grow" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="92101-B1000">
+      <button class="btn" id="scanBtn" aria-label="Scan">▦</button>
+      <button class="btn" id="browseBtn" aria-label="Catalog">☰</button>
+    </div>
+  </div>
+
+  <div class="card pd" id="pdCard">
+    <div class="ct"><span class="num">3</span>Part data<span class="ar">بيانات القطعة</span></div>
+    <div id="pd"><div class="empty">—</div></div>
+  </div>
+
+  <div class="card">
+    <div class="ct"><span class="num">4</span>Condition<span class="ar">الحالة</span></div>
+    <div class="seg" id="grade">
+      <button data-v="A"><b>A</b>Like new<br>ممتاز</button>
+      <button data-v="B"><b>B</b>Good<br>جيد</button>
+      <button data-v="C"><b>C</b>Fair<br>مقبول</button>
+      <button data-v="D"><b>D</b>Damaged<br>تالف</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ct"><span class="num">5</span>Qty &amp; box<span class="ar">الكمية والصندوق</span></div>
+    <div class="row">
+      <div class="stepper"><button id="qm">−</button><input id="qty" type="number" inputmode="numeric" value="1" min="1"><button id="qp">+</button></div>
+      <input id="box" class="grow" placeholder="Box | صندوق" autocomplete="off">
+    </div>
+    <input id="notes" style="margin-top:8px" placeholder="Notes | ملاحظات" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <div class="ct"><span class="num">6</span>Photo<span class="ar">صورة</span></div>
+    <div style="position:relative">
+      <label class="photo" id="photoBox"><span id="photoPh">📷</span><img id="photoImg" class="hide" alt=""><input type="file" id="photoIn" accept="image/*" capture="environment" class="hide"></label>
+      <button class="photox hide" id="photoX" aria-label="Remove">✕</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ct"><span class="num">7</span>Collected?<span class="ar">تم الجمع؟</span></div>
+    <div class="seg yn" style="--n:2" id="coll">
+      <button data-v="1" class="y"><b>✔</b>Yes | نعم</button>
+      <button data-v="0" class="n"><b>✘</b>No | لا</button>
+    </div>
+  </div>
+
+  <button class="btn pri big" id="saveBtn">Save | حفظ</button>
+</section>
+
+<!-- PARTS -->
+<section class="view" id="v-parts">
+  <div class="chips" id="pCars"></div>
+  <div class="card">
+    <div class="seg" style="--n:2" id="pMode">
+      <button data-v="log" class="on">Logged | المسجلة</button>
+      <button data-v="check">Checklist | القائمة</button>
+    </div>
+    <input id="pSearch" style="margin-top:10px" placeholder="🔍" autocomplete="off">
+  </div>
+  <div class="card" id="pSummary"></div>
+  <div class="card list" id="pList"></div>
+</section>
+
+<!-- SHIP -->
+<section class="view" id="v-ship">
+  <div class="card">
+    <div class="ct"><span class="num">1</span>Ready to ship<span class="ar">جاهز للشحن</span></div>
+    <div id="readyList"></div>
+  </div>
+  <div class="card">
+    <div class="ct"><span class="num">2</span>Shipment no.<span class="ar">رقم الشحنة</span></div>
+    <input id="shipNo" autocomplete="off">
+    <button class="btn pri big" style="margin-top:12px" id="createShip">Create shipment | إنشاء شحنة</button>
+  </div>
+  <div class="card shp list" id="shipList"></div>
+</section>
+</main>
+
+<nav>
+  <button data-v="log" class="on"><i>＋</i>Log | تسجيل</button>
+  <button data-v="parts"><i>▤</i>Parts | القطع</button>
+  <button data-v="ship"><i>⇪<span class="cnt hide" id="readyCnt"></span></i>Ship | شحن</button>
+</nav>
+
+<!-- modals -->
+<div class="modal" id="m-saved"><div class="sheet">
+  <h2>✔ Saved | تم الحفظ</h2>
+  <div class="tagbig" id="savedTag"></div>
+  <div class="sub" style="text-align:center;margin:-6px 0 14px" id="savedName"></div>
+  <button class="btn pri big" id="nextBtn">Next part | القطعة التالية</button>
+</div></div>
+
+<div class="modal" id="m-browse"><div class="sheet">
+  <h2>Catalog | الكتالوج<button class="iconbtn" data-close>✕</button></h2>
+  <input id="bSearch" placeholder="🔍" autocomplete="off">
+  <div class="list" id="bList" style="margin-top:6px"></div>
+</div></div>
+
+<div class="modal" id="m-scan"><div class="sheet">
+  <h2>Scan | مسح<button class="iconbtn" data-close>✕</button></h2>
+  <video id="scanv" playsinline muted></video>
+</div></div>
+
+<div class="modal" id="m-menu"><div class="sheet menu">
+  <h2>Menu | القائمة<button class="iconbtn" data-close>✕</button></h2>
+  <button id="mCars">🚗 Cars | السيارات</button>
+  <button id="mBackup">💾 Backup | نسخة احتياطية</button>
+  <button id="mRestore">↺ Restore | استعادة</button>
+  <button id="mImport">📥 Workshop file | ملف الورشة</button>
+  <input type="file" id="restoreIn" accept=".json,application/json" class="hide">
+  <input type="file" id="importIn" accept=".xlsx" class="hide">
+  <div class="sub" id="verTxt" style="text-align:center;margin-top:8px"></div>
+</div></div>
+
+<div class="modal" id="m-cars"><div class="sheet">
+  <h2>Cars | السيارات<button class="iconbtn" data-close>✕</button></h2>
+  <div class="list" id="carList"></div>
+  <div class="grp">＋ New car | سيارة جديدة</div>
+  <div class="fields">
+    <input id="ncId" placeholder="Car ID  (CAR-05 TUCSON)">
+    <select id="ncModel"></select>
+    <input id="ncVin" placeholder="VIN" autocapitalize="characters">
+    <div class="row"><input id="ncYear" placeholder="Year | السنة" inputmode="numeric"><select id="ncMarket"><option>MES</option><option>GEN</option><option>GCC</option><option>US</option><option>EUR</option><option>OTHER</option></select></div>
+    <input id="ncColor" placeholder="Colour | اللون">
+    <button class="btn pri big" id="ncSave">Add car | إضافة</button>
+  </div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<div class="busy" id="busy">⏳</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
