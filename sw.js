@@ -1,8 +1,13 @@
-const CACHE = 'yardparts-v1.0.0';
-const FILES = ['./', 'index.html', 'app.js', 'data.js', 'manifest.webmanifest', 'vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'yardparts-v3.1.0';
+const FILES = ['./', 'index.html', 'app.js', 'data.js', 'icons.js', 'img/sedan.svg', 'img/suv.svg', 'img/genesis.webp', 'img/creta.webp', 'img/tucson.webp', 'img/hyundai-emblem.webp', 'manifest.webmanifest', 'vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'yardparts-img').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const u = new URL(e.request.url);
+  if (/wikimedia\.org$/.test(u.hostname)) {
+    e.respondWith(caches.open('yardparts-img').then(c => c.match(e.request).then(r => r || fetch(e.request).then(res => { c.put(e.request, res.clone()); return res; }))));
+    return;
+  }
   e.respondWith(caches.match(e.request, {ignoreSearch: true}).then(r => r || fetch(e.request)));
 });

@@ -1,11 +1,66 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '3.1.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
+function hydrate(root = document){
+  root.querySelectorAll('i[data-ic]').forEach(e => {
+    const t = document.createElement('template'); t.innerHTML = ic(e.dataset.ic);
+    const svg = t.content.firstChild;
+    if (e.className) svg.classList.add(...e.className.split(' ').filter(Boolean));
+    if (e.getAttribute('style')) svg.setAttribute('style', e.getAttribute('style'));
+    e.replaceWith(svg);
+  });
+}
+/* ---------- language (English / Arabic) ---------- */
+let LANG = localStorage.lang === 'ar' ? 'ar' : 'en';
+const AR = /[؀-ۿ]/;
+function splitBi(t){
+  for (const sep of [' | ', ' / ']) {
+    const i = t.indexOf(sep);
+    if (i > 0 && !AR.test(t.slice(0, i)) && AR.test(t.slice(i))) return [t.slice(0, i), t.slice(i + sep.length)];
+  }
+  return null;
+}
+const pick = t => { const p = splitBi(String(t)); return p ? p[LANG === 'ar' ? 1 : 0] : t; };
+function renderBi(el){
+  const [en, ar] = el.__pair, a = LANG === 'ar' ? [ar, en] : [en, ar];
+  el.innerHTML = `<span class="l1">${a[0]}</span><span class="l2">${a[1]}</span>`;
+}
+function localizeNode(n){
+  if (n.nodeType === 1 && (n.classList?.contains('stk') || n.classList?.contains('dual')) && !n.__pair) {
+    const p = splitBi(n.textContent.trim());
+    if (p) { n.__pair = p; n.dataset.bi = '1'; renderBi(n); return; }
+  }
+  if (n.nodeType === 1 && n.__pair) return;
+  if (n.nodeType === 3) {
+    if (!n.__bi) { const raw = n.nodeValue, m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/), p = splitBi(m[2]); n.__bi = p ? [m[1], p, m[3]] : 0; }
+    if (n.__bi) { const [a, p, b] = n.__bi; const v = a + p[LANG === 'ar' ? 1 : 0] + b; if (n.nodeValue !== v) n.nodeValue = v; }
+    return;
+  }
+  if (n.nodeType !== 1 || n.tagName === 'SCRIPT' || n.tagName === 'STYLE') return;
+  for (const at of ['placeholder', 'aria-label', 'title']) {
+    if (!n.hasAttribute(at) || (at === 'placeholder' && n.hasAttribute('data-keep'))) continue;
+    const k = '__bi_' + at;
+    if (n[k] === undefined) n[k] = splitBi(n.getAttribute(at)) || 0;
+    if (n[k]) n.setAttribute(at, n[k][LANG === 'ar' ? 1 : 0]);
+  }
+  n.childNodes.forEach(localizeNode);
+}
+function setLang(l){
+  LANG = l; localStorage.lang = l;
+  document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+  const b = document.getElementById('langBtn'); if (b) b.textContent = l === 'ar' ? 'EN' : 'ع';
+  document.querySelectorAll('[data-bi]').forEach(e => e.__pair && renderBi(e));
+  localizeNode(document.body); localizeNode(document.head.querySelector('title'));
+  if (typeof st !== 'undefined' && $('#gradeTxt')) { setSeg('grade', st.grade); setSeg('coll', st.coll ? '1' : '0'); }
+}
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(localizeNode))).observe(document.documentElement, {childList:true, subtree:true});
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const GRADES = {A:'A - Like new | ممتاز', B:'B - Good | جيد', C:'C - Fair | مقبول', D:'D - Damaged | تالف'};
+const GRADE_UI = {A:'A – Like new | A – ممتاز', B:'B – Good | B – جيد', C:'C – Fair | C – مقبول', D:'D – Damaged | D – تالف'};
 const RECEIVED = {yes:'✔ Received | استلمت', missing:'✘ Missing | مفقودة', damaged:'⚠ Damaged | تالفة'};
 
 /* ---------- IndexedDB ---------- */
@@ -43,12 +98,15 @@ const del = (st, k) => tx(st, 'readwrite', s => s.delete(k));
 /* ---------- reference data ---------- */
 const S = window.SEED;
 const MODELS = S.models;
-const CAT = S.catalog.map(r => ({model:r[0], base:r[1], name:r[2], func:r[3], group:r[4], sub:r[5], qty:+r[6] || 1, spec:r[7]}));
+const CAT = S.catalog.map(r => ({model:r[0], base:r[1], name:r[2], func:r[3], group:r[4], sub:r[5], qty:+r[6] || 1, spec:r[7], source:r[8] || ''}));
 const CAT_KEY = {}, CAT_BASE = {};
 CAT.forEach(c => { CAT_KEY[c.model + '|' + c.base] ||= c; CAT_BASE[c.base] ||= c; });
 const clean = s => String(s || '').toUpperCase().replace(/[\s\-.]/g, '');
 const VER = {}; S.verified.forEach(v => VER[clean(v[0])] = v[1]);
 const RULES = {}; S.rules.forEach(r => RULES[r[0] + '|' + r[1]] = r[2]);
+
+/* ---------- car pictures (supplied by the owner) ---------- */
+const CAR_IMGS = {'GENESIS DH 2015':'img/genesis.webp', 'CRETA GS 2016':'img/creta.webp', 'TUCSON NX4 2022':'img/tucson.webp'};
 
 /* ---------- state ---------- */
 let cars = [], parts = [], ships = [];
@@ -85,7 +143,7 @@ function lookup(carId, raw){
 const levelOf = chk => !chk ? '' : chk[0] === '✔' ? 'ok' : chk[0] === '✘' ? 'bad' : 'warn';
 
 /* ---------- helpers ---------- */
-function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); }
+function toast(t){ const e = $('#toast'); e.textContent = pick(t); e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); }
 const busy = on => $('#busy').classList.toggle('on', on);
 const openM = id => $('#' + id).classList.add('on');
 const closeM = id => $('#' + id).classList.remove('on');
@@ -149,61 +207,105 @@ function dropThumb(tag){ const u = thumbCache.get(tag); if (u) URL.revokeObjectU
 async function fillThumbs(root){
   for (const el of root.querySelectorAll('[data-thumb]')) {
     const u = await thumbURL(el.dataset.thumb);
-    if (u) { el.style.backgroundImage = `url("${u}")`; el.textContent = ''; }
+    if (u) { el.style.backgroundImage = `url("${u}")`; el.innerHTML = ''; }
   }
 }
 
 /* ================= LOG VIEW ================= */
-function renderCarSelect(){
-  const sel = $('#car');
-  sel.innerHTML = cars.map(c => `<option value="${esc(c.id)}">${esc(c.id)}</option>`).join('');
+const carPhotoURL = {}, carOwn = {};
+function tryImg(u){ return new Promise(r => { if (!u) return r(false); const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = u; }); }
+async function resolveCarImg(c){
+  if (!c) return '';
+  if (c.id in carPhotoURL) return carPhotoURL[c.id];
+  const own = await get('photos', 'car|' + c.id);
+  let u = '';
+  if (own) u = URL.createObjectURL(own);
+  else u = CAR_IMGS[c.model] || Object.entries(CAR_IMGS).find(([m]) => m.split(' ')[0] === String(c.model).split(' ')[0])?.[1] || (/GENESIS|SONATA|ELANTRA|ACCENT|AZERA/i.test(c.model) ? 'img/sedan.svg' : 'img/suv.svg');
+  carOwn[c.id] = !!own;
+  return carPhotoURL[c.id] = u;
+}
+const bg = u => u ? `style="background-image:url('${u}')"` : '';
+function carAt(off){ const i = cars.findIndex(c => c.id === st.car); return cars[(i + off + cars.length * 3) % cars.length]; }
+async function renderCarCard(){
   if (!carById(st.car)) st.car = cars[0]?.id || null;
-  sel.value = st.car || '';
-  renderCarSub();
-}
-function renderCarSub(){
   const c = carById(st.car);
-  if (!c) { $('#carSub').textContent = ''; return; }
-  const n = parts.filter(p => p.carId === c.id && p.collected).reduce((a, p) => a + p.qty, 0);
-  $('#carSub').innerHTML = `${esc(c.model)} • ${esc(c.vin || '')}${c.market ? ' • ' + esc(c.market) : ''} • 📦 ${n}`;
+  const pending = cars.filter(x => !(x.id in carPhotoURL));
+  const show = cars.length >= 3 ? [carAt(-1), c, carAt(1)] : cars.length === 2 ? [null, c, carAt(1)] : [null, c, null];
+  $('#carStrip').innerHTML = show.map((x, k) => {
+    if (!x) return '<span></span>';
+    const u = carPhotoURL[x.id];
+    return `<button class="vcard glass pressable ${k === 1 ? 'sel selected' : ''}" data-car="${esc(x.id)}" aria-pressed="${k === 1}">
+      <span class="chk">${ic('check')}</span>
+      <div class="vimg ${carOwn[x.id] ? 'own' : ''}" ${bg(u)}></div>
+      <div class="vname">${esc(carShort(x.id))}</div></button>`;
+  }).join('');
+  $('#carPrev').disabled = $('#carNext').disabled = cars.length < 2;
+  const el = $('#carCard');
+  if (!c) { el.innerHTML = `<span class="icontile">${ic('car-front')}</span><span class="grow"><b>+ Car | سيارة</b></span>`; }
+  else {
+    const n = parts.filter(p => p.carId === c.id && p.collected).reduce((a, p) => a + p.qty, 0);
+    el.innerHTML = `<span class="icontile">${ic('info')}</span><span class="sepv"></span>
+      <span class="grow" style="min-width:0"><b class="ltr">${esc(c.id.replace(/^(CAR-\d+)\s+/, '$1  '))}</b>
+      <span class="vmeta"><span class="ltr">${esc(c.model)}</span>${c.vin ? `<i>|</i><span class="vin ltr">${esc(c.vin)}</span>` : ''}<i>·</i>📦 ${n}</span></span>
+      <span class="circ">${ic('chevron-right')}</span>`;
+  }
+  if (pending.length) { for (const x of pending) await resolveCarImg(x); renderCarCard(); }
 }
+const renderCarSelect = renderCarCard, renderCarSub = renderCarCard;
+async function renderCarPick(){
+  for (const c of cars) await resolveCarImg(c);
+  $('#carPick').innerHTML = cars.map(c => {
+    const n = parts.filter(p => p.carId === c.id && p.collected).length;
+    return `<div class="it ${c.id === st.car ? 'on' : ''}" data-car="${esc(c.id)}"><div class="cimg ${carOwn[c.id] ? 'own' : ''}" ${bg(carPhotoURL[c.id])}></div>
+      <div class="grow" style="min-width:0"><div class="n">${esc(c.id)}</div><div class="s">${esc(c.model)}</div><div class="s ltr">${esc(c.vin || '')}</div></div>
+      <div class="r"><span class="st">${n}</span></div></div>`;
+  }).join('');
+}
+const PD_ROWS = [['tag','Part name','اسم القطعة','name'],['gear','Function','الوظيفة','func'],['layers','Group','المجموعة','group'],['hierarchy','Sub-group','المجموعة الفرعية','sub'],
+  ['car-front','Qty per car','الكمية لكل سيارة','qty'],['clipboard',"Car's spec (Microcat)",'مواصفات السيارة (Microcat)','spec'],['grid','Expected no. pattern','نمط الرقم المتوقع','pattern'],['database','Source','المصدر','source']];
 function renderPD(){
   const r = lookup(st.car, $('#pn').value);
-  if (!r) { $('#pd').innerHTML = '<div class="empty">—</div>'; return; }
-  const got = parts.filter(p => p.carId === st.car && p.base === r.base && p.collected && p.tag !== st.edit).reduce((a, p) => a + p.qty, 0);
+  const v = {};
+  if (r) {
+    const got = parts.filter(p => p.carId === st.car && p.base === r.base && p.collected && p.tag !== st.edit).reduce((a, p) => a + p.qty, 0);
+    const codes = (MODELS[r.model] || {}).codes || [];
+    Object.assign(v, {name:r.name, func:r.func, group:r.group, sub:r.sub,
+      qty: r.qtyCar ? `${r.qtyCar}  ·  ✔ ${got}` : '',
+      spec: r.row?.spec || '', pattern: r.row && codes[0] ? `${r.base}-${codes[0]}xxx` : '', source: r.row?.source || ''});
+  }
+  $('#pd').innerHTML = PD_ROWS.map(([i, en, ar, k]) => `<div class="mcell ${v[k] ? 'has' : ''}"><span class="icontile">${ic(i)}</span><span class="stk">${en} | ${ar}</span><span class="mv ${v[k] ? '' : 'none'}">${esc(v[k] || '—')}</span></div>`).join('');
+  if (!r) { $('#fit').innerHTML = ''; return; }
   const dup = parts.filter(p => p.carId === st.car && p.clean === r.clean && p.tag !== st.edit).length;
-  $('#pd').innerHTML = `
-    <div class="name">${esc(r.name)}</div>
-    ${r.func ? `<div class="fn">${esc(r.func)}</div>` : ''}
-    <div class="meta">
-      <span class="chip">${esc(r.clean)}</span>
-      ${r.group ? `<span class="chip">${esc(r.group)}</span>` : ''}
-      ${r.sub ? `<span class="chip">${esc(r.sub)}</span>` : ''}
-      ${r.qtyCar ? `<span class="chip">📦 ${got} / ${r.qtyCar}</span>` : ''}
-      ${r.row?.spec ? `<span class="chip">${esc(r.row.spec)}</span>` : ''}
-    </div>
-    <div class="badge ${r.level}">${esc(r.check)}</div>
-    ${dup ? `<div class="badge warn">⚠ Already logged ×${dup} | مسجلة مسبقاً</div>` : ''}`;
+  const icn = {ok:'shield-check', warn:'triangle-alert', bad:'circle-x'}[r.level];
+  $('#fit').innerHTML = `<div class="fit ${r.level}">${ic(icn)}<span>${esc(r.check)}</span></div>` +
+    (dup ? `<div class="fit warn">${ic('triangle-alert')}<span>Already logged ×${dup} | مسجلة مسبقاً</span></div>` : '');
 }
-function setSeg(id, v){ $$(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === String(v))); }
+function setSeg(id, v){
+  if (id === 'grade') { $('#gradeSel').value = v || ''; $('#gradeTxt').textContent = v ? pick(GRADE_UI[v]) : ''; $('#gradeTxt').classList.toggle('none', !v); return; }
+  if (id === 'coll') { const on = String(v) === '1'; $('#collSw').setAttribute('aria-checked', on); $('#collTxt').textContent = pick(on ? 'Yes | نعم' : 'No | لا'); $('#collTxt').style.color = on ? '' : '#ffb3ad'; return; }
+  $$(`#${id} button`).forEach(b => {
+    const on = b.dataset.v === String(v); b.classList.toggle('on', on);
+    if (id === 'coll') { const sv = b.querySelector('svg'); if (sv) { const t = document.createElement('template'); t.innerHTML = ic(on ? 'circle-check' : 'circle'); sv.replaceWith(t.content.firstChild); } }
+  });
+}
 async function setPhoto(blob){
   st.photo = blob;
   const img = $('#photoImg');
   if (img.src) URL.revokeObjectURL(img.src);
-  if (blob) { img.src = URL.createObjectURL(blob); img.classList.remove('hide'); $('#photoPh').classList.add('hide'); $('#photoX').classList.remove('hide'); }
-  else { img.removeAttribute('src'); img.classList.add('hide'); $('#photoPh').classList.remove('hide'); $('#photoX').classList.add('hide'); }
+  const icn = $('#photoBox > svg');
+  if (blob) { img.src = URL.createObjectURL(blob); img.classList.remove('hide'); icn?.classList.add('hide'); $('#photoX').classList.remove('hide'); }
+  else { img.removeAttribute('src'); img.classList.add('hide'); icn?.classList.remove('hide'); $('#photoX').classList.add('hide'); }
 }
 function resetForm(){
   st.edit = null; st.grade = null; st.coll = true; st.photoChanged = false;
   document.body.classList.remove('editing');
   $('#pn').value = ''; $('#qty').value = 1; $('#notes').value = ''; $('#box').value = '';
   setSeg('grade', ''); setSeg('coll', '1'); setPhoto(null); renderPD();
-  $('#car').disabled = false;
 }
 async function startEdit(tag){
   const p = parts.find(x => x.tag === tag); if (!p) return;
   st.edit = tag; st.car = p.carId; st.grade = p.grade; st.coll = p.collected; st.photoChanged = false;
-  $('#car').value = p.carId; $('#car').disabled = true; renderCarSub();
+  renderCarCard();
   $('#pn').value = p.pn; $('#qty').value = p.qty; $('#box').value = p.box || ''; $('#notes').value = p.notes || '';
   setSeg('grade', p.grade || ''); setSeg('coll', p.collected ? '1' : '0');
   await setPhoto(await get('photos', tag) || null);
@@ -218,6 +320,12 @@ async function nextTag(carId){
   return {seq:n, tag:`D${carNo(carId)}-${String(n).padStart(4, '0')}`};
 }
 async function save(){
+  if (st.saving) return;
+  st.saving = true; $('#saveBtn').disabled = true;
+  try { await doSave(); } catch (e) { console.error(e); toast('✘ ' + e.message); }
+  finally { st.saving = false; $('#saveBtn').disabled = false; }
+}
+async function doSave(){
   const r = lookup(st.car, $('#pn').value);
   if (!st.car) return toast('Select car | اختر السيارة');
   if (!r) { $('#pn').focus(); return toast('Part number | رقم القطعة'); }
@@ -279,9 +387,10 @@ function renderBrowse(){
 /* ================= PARTS VIEW ================= */
 function renderParts(){
   const chips = [['ALL', 'All | الكل'], ...cars.map(c => [c.id, carShort(c.id) + ' ' + carNo(c.id)])];
+  cars.forEach(c => { if (!(c.id in carPhotoURL)) resolveCarImg(c).then(u => u && renderParts()); });
   if (st.pMode === 'check' && st.pCar === 'ALL') st.pCar = st.car || cars[0]?.id;
   $('#pCars').innerHTML = chips.filter(c => !(st.pMode === 'check' && c[0] === 'ALL'))
-    .map(([id, t]) => `<button data-id="${esc(id)}" class="${id === st.pCar ? 'on' : ''}">${esc(t)}</button>`).join('');
+    .map(([id, t]) => `<button data-id="${esc(id)}" class="${id === st.pCar ? 'on' : ''} ${id === 'ALL' ? 'all' : ''}">${id === 'ALL' ? '' : `<i ${bg(carPhotoURL[id], id)}></i>`}${esc(t)}</button>`).join('');
   const q = $('#pSearch').value.trim().toLowerCase();
   if (st.pMode === 'log') {
     const list = parts.filter(p => (st.pCar === 'ALL' || p.carId === st.pCar) && (!q || [p.tag, p.pn, p.name, p.box, p.shipment].join(' ').toLowerCase().includes(q)));
@@ -293,7 +402,7 @@ function renderParts(){
       <div class="stat"><b>${n(p => p.received === 'yes')}</b><span>Received | استلمت</span></div></div>`;
     $('#pList').innerHTML = list.map(p => {
       const [s, cls] = partStatus(p);
-      return `<div class="it" data-tag="${esc(p.tag)}"><div class="thumb" ${p.hasPhoto ? `data-thumb="${esc(p.tag)}"` : ''}>⚙</div>
+      return `<div class="it" data-tag="${esc(p.tag)}"><div class="thumb" ${p.hasPhoto ? `data-thumb="${esc(p.tag)}"` : ''}>${ic('package')}</div>
         <div class="grow" style="min-width:0"><div class="t">${esc(p.tag)}</div><div class="n">${esc(p.name)}</div>
         <div class="s">${esc(p.pn)} • ${p.grade || '–'} • ×${p.qty}${p.box ? ' • ' + esc(p.box) : ''}</div></div>
         <div class="r"><span class="st ${cls}">${esc(s)}</span><div class="s" style="margin-top:4px">${esc(carShort(p.carId))}</div></div></div>`;
@@ -320,6 +429,32 @@ function renderParts(){
   }
 }
 
+/* ================= REPORTS VIEW ================= */
+async function renderReports(){
+  for (const c of cars) await resolveCarImg(c);
+  const sum = f => parts.filter(f).reduce((a, p) => a + p.qty, 0);
+  const tot = {logged:parts.length, yard:sum(p => p.collected && !p.shipment), ship:sum(p => p.collected && p.shipment && !p.received),
+    rec:sum(p => p.received === 'yes'), miss:sum(p => p.received === 'missing' || p.received === 'damaged')};
+  $('#repTotal').innerHTML = `<div class="ct"><span class="icontile blue">${ic('chart')}</span><span class="stk">All cars | كل السيارات</span></div>
+    <div class="kv"><div><b>${tot.yard}</b><span>In yard | في الساحة</span></div><div><b>${tot.ship}</b><span>Shipped | مشحونة</span></div>
+    <div><b>${tot.rec}</b><span>Received | استلمت</span></div><div><b>${tot.miss}</b><span>Missing | مفقودة</span></div></div>
+    <div class="s" style="margin-top:10px;color:var(--text2)">${tot.logged} logged · ${ships.length} shipments | ${tot.logged} مسجلة · ${ships.length} شحنات</div>`;
+  $('#repCars').innerHTML = cars.map(c => {
+    const cat = CAT.filter(x => x.model === c.model);
+    const got = {}; parts.filter(p => p.carId === c.id && p.collected).forEach(p => got[p.base] = (got[p.base] || 0) + p.qty);
+    const done = cat.filter(x => (got[x.base] || 0) >= x.qty).length;
+    const pct = cat.length ? Math.round(done / cat.length * 100) : 0;
+    const cs = f => parts.filter(p => p.carId === c.id && f(p)).reduce((a, p) => a + p.qty, 0);
+    return `<div class="glass panel"><div class="rep"><div class="rimg" ${bg(carPhotoURL[c.id])}></div>
+      <div class="grow" style="min-width:0"><b class="ltr">${esc(c.id)}</b><small class="ltr">${esc(c.model)}${c.vin ? ' · ' + esc(c.vin) : ''}</small></div>
+      <span class="st">${pct}%</span></div>
+      <div class="s" style="color:var(--text2);font-size:12.5px">${done} / ${cat.length} catalog lines complete | ${done} / ${cat.length} بند مكتمل</div>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      <div class="kv"><div><b>${cs(p => p.collected && !p.shipment)}</b><span>In yard | في الساحة</span></div><div><b>${cs(p => p.collected && p.shipment && !p.received)}</b><span>Shipped | مشحونة</span></div>
+      <div><b>${cs(p => p.received === 'yes')}</b><span>Received | استلمت</span></div><div><b>${cs(p => !p.collected || p.received === 'missing' || p.received === 'damaged')}</b><span>Not taken / missing | ناقصة</span></div></div></div>`;
+  }).join('');
+}
+
 /* ================= SHIP VIEW ================= */
 const readyParts = () => parts.filter(p => p.collected && !p.shipment);
 const shipSel = new Set();
@@ -340,18 +475,17 @@ function renderShip(){
   $('#readyList').innerHTML = Object.keys(byCar).sort().map(id => {
     const ps = byCar[id];
     return `<label class="it" style="cursor:pointer"><input type="checkbox" data-car="${esc(id)}" ${shipSel.has(id) ? 'checked' : ''} style="width:22px;height:22px;flex:none">
-      <div class="grow"><div class="n">${esc(id)}</div><div class="s">${ps.length} items • ${ps.reduce((a, p) => a + p.qty, 0)} pcs</div></div></label>`;
+      <div class="grow"><div class="n">${esc(id)}</div><div class="s">${ps.length} items • ${ps.reduce((a, p) => a + p.qty, 0)} pcs | ${ps.length} قطعة • ${ps.reduce((a, p) => a + p.qty, 0)} عدد</div></div></label>`;
   }).join('') || '<div class="empty">—</div>';
-  $('#readyList').classList.add('list');
   if (!$('#shipNo').value || ships.some(s => s.id === $('#shipNo').value)) $('#shipNo').value = nextShipNo();
   $('#createShip').disabled = !ready.some(p => shipSel.has(p.carId));
   $('#shipList').innerHTML = ships.map(s => {
     const ps = parts.filter(p => p.shipment === s.id);
     const rec = ps.filter(p => p.received === 'yes').length, miss = ps.filter(p => p.received === 'missing' || p.received === 'damaged').length;
-    return `<div class="it" data-ship="${esc(s.id)}"><div class="thumb">⇪</div><div class="grow">
-      <div class="t">${esc(s.id)}</div><div class="s">${fmtDate(s.created)} • ${ps.length} items • ${esc((s.cars || []).map(carShort).join(', '))}</div>
+    return `<div class="it" data-ship="${esc(s.id)}"><div class="thumb">${ic('truck')}</div><div class="grow">
+      <div class="t">${esc(s.id)}</div><div class="s">${fmtDate(s.created)} • ${ps.length} × • ${esc((s.cars || []).map(carShort).join(', '))}</div>
       <div class="s">${rec ? `<span class="st ok">✔ ${rec}</span> ` : ''}${miss ? `<span class="st bad">✘ ${miss}</span> ` : ''}${!rec && !miss ? '<span class="st warn">⏳</span>' : ''}</div>
-      <div class="acts"><button class="btn sm" data-act="share">↗ Share | مشاركة</button><button class="btn sm" data-act="xlsx">Excel</button><button class="btn sm" data-act="pdf">PDF</button><button class="btn sm danger" data-act="undo">↶</button></div>
+      <div class="acts"><button class="btn sm" data-act="share">${ic('share-2')}Share | مشاركة</button><button class="btn sm" data-act="xlsx">${ic('file-spreadsheet')}Excel</button><button class="btn sm" data-act="pdf">${ic('file-text')}PDF</button><button class="btn sm danger" data-act="undo">${ic('undo-2')}</button></div>
     </div></div>`;
   }).join('') || '';
   $('#shipList').classList.toggle('hide', !ships.length);
@@ -640,21 +774,30 @@ async function addCar(){
 /* ---------- navigation ---------- */
 function show(v){
   $$('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
-  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $$('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (v === 'parts') renderParts();
   if (v === 'ship') renderShip();
+  if (v === 'reports') renderReports();
   scrollTo(0, 0);
 }
-function renderAll(){ renderCarSelect(); renderPD(); renderBadges(); if ($('#v-parts').classList.contains('on')) renderParts(); if ($('#v-ship').classList.contains('on')) renderShip(); }
+function renderAll(){ renderCarSelect(); renderPD(); renderBadges(); if ($('#v-parts').classList.contains('on')) renderParts(); if ($('#v-ship').classList.contains('on')) renderShip(); if ($('#v-reports').classList.contains('on')) renderReports(); }
 
 /* ---------- wiring ---------- */
 function wire(){
   $$('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
-  $('#car').onchange = e => { st.car = e.target.value; localStorage.lastCar = st.car; renderCarSub(); renderPD(); };
+  const openPick = () => { if (st.edit) return toast('✎ ' + st.edit); renderCarPick(); openM('m-carpick'); };
+  $('#carCard').onclick = openPick;
+  $('#carPick').onclick = e => { const it = e.target.closest('[data-car]'); if (!it) return; st.car = it.dataset.car; localStorage.lastCar = st.car; closeM('m-carpick'); renderCarCard(); renderPD(); };
+  $('#carPhotoIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !st.car) return; busy(true);
+    try { await put('photos', await shrink(f, 900), 'car|' + st.car); delete carPhotoURL[st.car]; await resolveCarImg(carById(st.car)); await renderCarPick(); renderCarCard(); } catch { toast('✘'); } busy(false); };
+  $('#addCarBtn').onclick = () => { closeM('m-carpick'); renderCars(); openM('m-cars'); };
+  $('#gradeSel').onchange = e => { st.grade = e.target.value; setSeg('grade', st.grade); };
+  const stepCar = d => { if (st.edit) return toast('✎ ' + st.edit); if (cars.length < 2) return; st.car = carAt(d).id; localStorage.lastCar = st.car; renderCarCard(); renderPD(); };
+  $('#carPrev').onclick = () => stepCar(-1); $('#carNext').onclick = () => stepCar(1);
+  $('#carStrip').onclick = e => { const b = e.target.closest('[data-car]'); if (!b) return; if (st.edit) return toast('✎ ' + st.edit); st.car = b.dataset.car; localStorage.lastCar = st.car; renderCarCard(); renderPD(); };
   $('#pn').oninput = renderPD;
   $('#pn').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-  $$('#grade button').forEach(b => b.onclick = () => { st.grade = b.dataset.v; setSeg('grade', st.grade); });
-  $$('#coll button').forEach(b => b.onclick = () => { st.coll = b.dataset.v === '1'; setSeg('coll', b.dataset.v); });
+  $('#collSw').onclick = () => { st.coll = !st.coll; setSeg('coll', st.coll ? '1' : '0'); };
   $('#qm').onclick = () => $('#qty').value = Math.max(1, (+$('#qty').value || 1) - 1);
   $('#qp').onclick = () => $('#qty').value = (+$('#qty').value || 0) + 1;
   $('#photoIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; busy(true); try { await setPhoto(await shrink(f)); st.photoChanged = true; } catch { toast('✘ photo'); } busy(false); };
@@ -665,11 +808,11 @@ function wire(){
   $('#delBtn').onclick = async () => {
     const p = parts.find(x => x.tag === st.edit); if (!p) return;
     if (p.shipment) return toast('✘ ' + p.shipment);
-    if (!confirm(`Delete | حذف ${p.tag}?`)) return;
+    if (!confirm(pick('Delete | حذف') + ` ${p.tag}?`)) return;
     await del('parts', p.tag); await del('photos', p.tag); dropThumb(p.tag);
     await loadAll(); resetForm(); renderAll(); show('parts');
   };
-  if ('BarcodeDetector' in window) $('#scanBtn').onclick = startScan; else $('#scanBtn').classList.add('hide');
+  $('#scanBtn').onclick = () => 'BarcodeDetector' in window ? startScan() : $('#pn').focus();
   $('#browseBtn').onclick = () => { $('#bSearch').value = ''; renderBrowse(); openM('m-browse'); };
   $('#bSearch').oninput = renderBrowse;
   $('#bList').onclick = e => { const it = e.target.closest('[data-base]'); if (!it) return; $('#pn').value = it.dataset.base; closeM('m-browse'); renderPD(); };
@@ -702,7 +845,10 @@ function wire(){
 }
 
 (async function init(){
+  hydrate();
+  setLang(LANG);
   wire();
+  $('#langBtn').onclick = () => setLang(LANG === 'ar' ? 'en' : 'ar');
   await seed();
   await loadAll();
   st.car = carById(localStorage.lastCar) ? localStorage.lastCar : cars[0]?.id;

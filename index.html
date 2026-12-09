@@ -3,263 +3,490 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b2a5b">
+<meta name="theme-color" content="#2b3a4d">
+<meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Yard Parts">
-<title>Yard Parts Logger</title>
+<meta name="apple-mobile-web-app-title" content="Parts Logger">
+<title>Hyundai Parts Logger</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
-:root{--navy:#0b2a5b;--navy2:#123b7a;--bg:#eef1f6;--card:#fff;--line:#dfe4ec;--txt:#1b2533;--mut:#6b7686;--ok:#1d8a4e;--okbg:#e5f5ec;--warn:#b26a00;--warnbg:#fff3dd;--bad:#c0322b;--badbg:#fde8e7;--acc:#1f6feb}
+/* ================= Blue-steel Liquid Glass — tokens ================= */
+:root{
+  color-scheme:dark;
+  --bg0:#1b2533; --bg1:#334256; --bg2:#5b6b80;
+  --text:#ffffff; --text2:#dfe6ee; --muted:#aab6c4; --faint:#7d8a99;
+  --blue:#2f7cf6; --blue-hi:#5aa0ff; --blue-lo:#1450c4; --blue-glow:rgba(64,140,255,.55);
+  --ok:#43d17a; --warn:#ffc35a; --bad:#ff6b61;
+  --g-fill:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.04));
+  --g-line:rgba(255,255,255,.22); --g-line2:rgba(255,255,255,.14);
+  --g-shadow:inset 0 1px 1px rgba(255,255,255,.40),inset 0 -1px 2px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.25);
+  --well:rgba(20,30,44,.35);
+  --r-xl:30px; --r-lg:24px; --r-md:18px; --r-sm:14px;
+  --m:14px; --gap:12px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Noto Sans Arabic","Geeza Pro",sans-serif;
+  --font-ar:"SF Arabic","Noto Sans Arabic","Geeza Pro",-apple-system,sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif}
-header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
-header .logo{font-weight:800;letter-spacing:.5px;font-size:13px;opacity:.85}
-header h1{margin:0;font-size:17px;font-weight:700;flex:1}
-header h1 small{display:block;font-size:12px;font-weight:500;opacity:.75}
-.iconbtn{background:none;border:0;color:inherit;font-size:22px;padding:6px 8px;border-radius:8px}
-.iconbtn:active{background:rgba(255,255,255,.15)}
-main{padding:12px 12px calc(84px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
-.view{display:none}.view.on{display:block}
-.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(10,30,60,.08)}
-.ct{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:10px;font-size:14px}
-.num{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;display:inline-grid;place-items:center;font-size:13px;flex:none}
-.ct .ar{margin-inline-start:auto;font-weight:600;color:var(--mut);direction:rtl}
-select,input,textarea{width:100%;font:inherit;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:inherit}
-select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc)}
-.row{display:flex;gap:8px;align-items:center}
-.row>*{min-width:0}
-.grow{flex:1}
-.sub{color:var(--mut);font-size:13px;margin-top:6px}
-.btn{border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;background:#e7ecf4;color:var(--navy);white-space:nowrap}
-.btn:active{filter:brightness(.92)}
-.btn.pri{background:var(--navy);color:#fff}
-.btn.big{width:100%;padding:15px;font-size:17px;border-radius:12px}
-.btn.danger{background:var(--badbg);color:var(--bad)}
-.btn.sm{padding:7px 10px;font-size:13px}
-.btn:disabled{opacity:.45}
-#pn{font-size:20px;font-weight:700;letter-spacing:1px;text-transform:uppercase;font-family:ui-monospace,Menlo,Consolas,monospace}
-.pd .name{font-size:17px;font-weight:700}
-.pd .fn{color:var(--mut);margin-top:2px}
-.pd .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.chip{display:inline-block;padding:3px 9px;border-radius:20px;background:#eef2f8;color:#334;font-size:12.5px;font-weight:600}
-.badge{display:block;margin-top:10px;padding:9px 11px;border-radius:10px;font-weight:700;font-size:14px}
-.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}
-.empty{color:var(--mut);text-align:center;padding:10px 0}
-.seg{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:6px}
-.seg button{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:9px 4px;font:inherit;font-size:13px;color:var(--txt);line-height:1.2}
-.seg button b{display:block;font-size:17px}
-.seg button.on{border-color:var(--navy);background:var(--navy);color:#fff}
-.seg.yn button.on.y{background:var(--ok);border-color:var(--ok)}
-.seg.yn button.on.n{background:var(--bad);border-color:var(--bad)}
-.stepper{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
-.stepper button{border:0;background:#f2f5fa;width:42px;height:44px;font-size:20px;color:var(--navy)}
-.stepper input{border:0;width:46px;text-align:center;padding:0;font-weight:700;border-radius:0}
-.lbl{font-size:12px;color:var(--mut);margin:0 0 4px 2px;font-weight:600}
-.photo{display:grid;place-items:center;border:2px dashed var(--line);border-radius:12px;min-height:110px;color:var(--mut);position:relative;overflow:hidden;font-size:30px}
-.photo img{width:100%;max-height:200px;object-fit:cover;display:block}
-.photox{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:50%;width:30px;height:30px;font-size:16px}
-nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;padding:8px 0 9px;font:inherit;font-size:12px;color:var(--mut);font-weight:600}
-nav button i{display:block;font-style:normal;font-size:21px;line-height:1.2}
-nav button.on{color:var(--navy)}
-nav button .cnt{position:relative;top:-8px;font-size:11px!important;background:var(--bad);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;margin-inline-start:3px}
-.editbar{display:none;background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-weight:700;align-items:center;gap:8px}
-.editing .editbar{display:flex}
-.list .it{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.list .it:first-child{border-top:0}
-.thumb{width:54px;height:54px;border-radius:9px;background:#eef2f8 center/cover;flex:none;display:grid;place-items:center;color:#9aa;font-size:20px}
-.it .t{font-weight:800;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--navy)}
-.it .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.it .s{font-size:12.5px;color:var(--mut)}
-.it .r{margin-inline-start:auto;text-align:end;flex:none}
-.st{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:12px;display:inline-block}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
-.chips button{border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;color:var(--txt)}
-.chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-.grp{font-size:12px;font-weight:800;color:var(--navy);letter-spacing:.4px;margin:14px 0 2px;text-transform:uppercase}
-.ck .it{padding:8px 0}
-.prog{height:8px;background:#e6eaf1;border-radius:6px;overflow:hidden;margin-top:6px}
-.prog i{display:block;height:100%;background:var(--ok)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{background:#f4f6fa;border-radius:10px;padding:8px;text-align:center}
-.stat b{display:block;font-size:20px}
-.stat span{font-size:11.5px;color:var(--mut)}
-.modal{position:fixed;inset:0;z-index:50;background:rgba(10,20,40,.55);display:none;align-items:flex-end;justify-content:center}
-.modal.on{display:flex}
-.sheet{background:#fff;width:100%;max-width:640px;max-height:88vh;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));overflow:auto}
-.sheet h2{margin:2px 0 12px;font-size:17px;display:flex;align-items:center}
-.sheet h2 .iconbtn{margin-inline-start:auto;color:var(--mut)}
-.tagbig{font:800 44px/1.1 ui-monospace,Menlo,monospace;text-align:center;color:var(--navy);border:3px solid var(--navy);border-radius:14px;padding:16px 8px;margin:8px 0 14px;letter-spacing:2px}
-.menu button{display:flex;width:100%;text-align:start;border:0;background:none;padding:14px 6px;font:inherit;font-size:16px;border-top:1px solid var(--line);gap:12px;color:var(--txt)}
-.menu button:first-child{border-top:0}
-.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1b2533;color:#fff;padding:10px 16px;border-radius:24px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
-.toast.on{opacity:1}
-.shp .it{align-items:flex-start}
-.shp .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-video#scanv{width:100%;border-radius:12px;background:#000;max-height:50vh;object-fit:cover}
-.busy{position:fixed;inset:0;z-index:70;background:rgba(255,255,255,.7);display:none;place-items:center;font-weight:700;color:var(--navy)}
-.busy.on{display:grid}
+html{background:var(--bg0)}
+body{margin:0;min-height:100dvh;color:var(--text);font:15px/1.35 var(--font);-webkit-font-smoothing:antialiased;
+  background:
+    linear-gradient(115deg,transparent 0 38%,rgba(255,255,255,.07) 38.2% 39%,transparent 39.2% 100%),
+    linear-gradient(125deg,transparent 0 62%,rgba(255,255,255,.05) 62.3% 64%,transparent 64.3% 100%),
+    radial-gradient(120% 60% at 0% 0%,#66778c 0%,transparent 60%),
+    radial-gradient(90% 50% at 100% 100%,#4a5a70 0%,transparent 70%),
+    linear-gradient(180deg,#3e4d62 0%,#2c394b 45%,#202b3a 100%);
+  background-attachment:fixed}
+[dir=rtl] body{font-family:var(--font-ar)}
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ltr{direction:ltr;unicode-bidi:isolate}
 .hide{display:none!important}
+[dir=rtl] .en-only,html:not([dir=rtl]) .ar-only{display:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--blue-hi);outline-offset:3px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+
+/* ================= glass primitives ================= */
+/* AHMED liquid-glass component */
+.glass,.liquid-glass{position:relative;isolation:isolate;border:1px solid var(--g-line);background:var(--g-fill);box-shadow:var(--g-shadow);
+  -webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+.liquid-glass{border-radius:24px}
+.glass::before,.liquid-glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:linear-gradient(125deg,rgba(255,255,255,.16),transparent 40%,transparent 75%,rgba(255,255,255,.06))}
+.glass.selected,.liquid-glass.selected,.vcard.sel{border-color:#D9B77C;
+  box-shadow:inset 0 1px 3px rgba(255,230,180,.45),0 0 14px rgba(217,183,124,.22),0 8px 20px rgba(0,0,0,.30)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:#3a4a5e}}
+.panel{border-radius:var(--r-xl);padding:16px;margin-bottom:var(--gap)}
+.pill{border-radius:var(--r-md)}
+.tilebtn{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;color:var(--text);flex:none}
+.tilebtn.lg{width:58px;height:58px;border-radius:20px}
+.tilebtn .ic{width:26px;height:26px}
+.tilebtn:active,.pressable:active{transform:scale(.97)}
+.icontile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--text);
+  background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.06));border:1px solid var(--g-line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.icontile .ic{width:21px;height:21px}
+.icontile.blue{background:linear-gradient(160deg,var(--blue-hi),var(--blue-lo));border-color:rgba(160,200,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px rgba(30,100,240,.35)}
+/* bilingual label stacks (filled by script) */
+.stk{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.stk .l1{font-weight:650;color:var(--text)}
+.stk .l2{font-size:.82em;color:var(--text2);opacity:.85;margin-top:2px}
+.dual{display:inline-flex;align-items:center;gap:12px}
+.dual .l2:before{content:"";display:inline-block;width:1.5px;height:1em;background:currentColor;opacity:.6;margin-inline-end:12px;vertical-align:-2px}
+
+input,select{width:100%;min-height:48px;font:inherit;color:var(--text);padding:10px 14px;border:1px solid var(--g-line2);border-radius:var(--r-md);background:var(--well)}
+input::placeholder{color:var(--muted);opacity:1}
+input:focus,select:focus{outline:none;border-color:rgba(120,170,255,.8);box-shadow:0 0 0 3px rgba(64,140,255,.2)}
+select option{background:#2a3748;color:#fff}
+.row{display:flex;gap:10px;align-items:center}.row>*{min-width:0}.grow{flex:1}
+.btn{min-height:44px;border-radius:999px;padding:10px 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;color:var(--text);
+  border:1px solid var(--g-line);background:var(--g-fill);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:13px}
+.btn.sm .ic{width:16px;height:16px}
+.btn.danger{color:#ffd3cf;border-color:rgba(255,107,97,.55);background:rgba(255,107,97,.18)}
+.btn.pri,.bluebtn{color:#fff;border:1px solid rgba(170,205,255,.75);
+  background:radial-gradient(120% 140% at 50% -20%,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 45%),linear-gradient(180deg,#3d8bff 0%,#1d62e0 55%,#1650c7 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 6px rgba(10,40,120,.35),0 0 0 3px rgba(80,150,255,.18),0 10px 26px rgba(30,100,240,.45)}
+.btn.big{width:100%;min-height:58px;font-size:18px;font-weight:700}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* ================= header ================= */
+header{position:relative;z-index:2;padding:calc(env(safe-area-inset-top) + 10px) var(--m) 6px;overflow:hidden}
+.lamp{position:absolute;inset-inline-end:-40px;top:-10px;width:62%;max-width:360px;height:190px;pointer-events:none;opacity:.95}
+[dir=rtl] .lamp{transform:scaleX(-1)}
+.hrow{position:relative;display:flex;align-items:center;gap:10px;max-width:640px;margin:0 auto}
+.htitle{flex:1;text-align:center;min-width:0}
+.brandrow{display:inline-flex;align-items:center;gap:9px;font-weight:700;letter-spacing:3px;font-size:15px}
+.emb{height:22px;filter:brightness(1.25) drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.htitle h1{margin:4px 0 0;font-size:26px;font-weight:700;letter-spacing:.2px;white-space:nowrap;text-shadow:0 2px 10px rgba(0,0,0,.3)}
+.hsub{display:flex;align-items:center;justify-content:center;gap:12px;font-size:16px;color:var(--text2);margin-top:2px}
+.hsub:before,.hsub:after{content:"";width:46px;height:1px;background:rgba(255,255,255,.5)}
+.lang{font:700 19px/1 var(--font-ar)}
+[dir=rtl] .lang{font:700 14px/1 var(--font);letter-spacing:.5px}
+
+main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.view{display:none}.view.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* ================= car carousel ================= */
+.carousel{display:flex;align-items:center;gap:6px;margin:4px -6px 12px}
+.arrow{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}
+.arrow .ic{width:18px;height:18px}
+.cars3{flex:1;display:grid;grid-template-columns:1fr 1.28fr 1fr;gap:8px;align-items:center;min-width:0}
+.vcard{position:relative;border-radius:22px;padding:10px 6px 10px;text-align:center;min-width:0;transition:transform .25s,box-shadow .25s}
+.vcard .vimg{height:62px;background:center/contain no-repeat;margin:2px 2px 6px}
+.vcard .vimg.own{background-size:cover;border-radius:12px}
+.vcard .vname{font-weight:700;font-size:14px;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+.vcard.sel{padding:12px 8px 12px;border:1.5px solid #D9B77C;
+  background:radial-gradient(100% 80% at 50% 0%,rgba(255,226,170,.16),rgba(255,255,255,.04) 70%),var(--g-fill)}
+.vcard.sel .vimg{height:84px}
+.vcard.sel .vname{font-size:16px}
+.vcard .chk{position:absolute;top:-8px;inset-inline-end:-6px;width:30px;height:30px;border-radius:50%;display:none;place-items:center;color:#fff;
+  color:#2a1f0c;background:linear-gradient(180deg,#F1D9A6,#C99D58);border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(217,183,124,.45)}
+.vcard .chk .ic{width:16px;height:16px;stroke-width:2.6}
+.vcard.sel .chk{display:grid}
+
+.vinfo{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px 10px 10px;border-radius:24px;text-align:start;margin-bottom:var(--gap)}
+.vinfo .sepv{width:2px;align-self:stretch;margin:6px 0;border-radius:2px;background:var(--blue)}
+.vinfo b{display:block;font-size:19px;font-weight:700;letter-spacing:.2px}
+.vinfo .vmeta{display:block;font-size:13px;color:var(--text2);margin-top:3px;overflow-wrap:anywhere}
+.vinfo .vmeta i{font-style:normal;opacity:.55;margin:0 8px}
+.vinfo .vmeta .vin{font-family:var(--font);letter-spacing:.2px}
+.circ{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.14);border:1px solid var(--g-line2)}
+.circ .ic{width:18px;height:18px}
+[dir=rtl] .circ .ic{transform:scaleX(-1)}
+
+/* ================= part number ================= */
+.pnhead{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.pnhead .stk{font-size:19px}
+.search{display:flex;align-items:center;gap:6px;min-height:56px;padding:0 8px;border-radius:999px;border:1px solid var(--g-line);
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 2px 8px rgba(0,0,0,.12)}
+.search:focus-within{border-color:rgba(120,170,255,.9);box-shadow:0 0 0 3px rgba(64,140,255,.22)}
+.search .sbtn{width:44px;height:44px;display:grid;place-items:center;color:var(--text)}
+.search input{border:0;background:none;box-shadow:none!important;min-height:52px;padding:0 4px;font:600 19px var(--mono);letter-spacing:.6px;text-transform:uppercase;direction:ltr;text-align:start}
+.search input::placeholder{font:400 17px var(--font);letter-spacing:0;text-transform:none;color:var(--text2);opacity:.75}
+[dir=rtl] .search input:placeholder-shown{direction:rtl}
+
+/* ================= part data panel ================= */
+.pdtitle{display:flex;align-items:center;gap:14px;font-size:20px;font-weight:700;margin:2px 2px 12px}
+.pdtitle .dual .l2{font-weight:600}
+.pdtitle .ic{width:28px;height:28px}
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;border-radius:var(--r-lg);padding:4px 12px;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--g-line2)}
+.mcell{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:9px 0;min-width:0;border-bottom:1px solid rgba(255,255,255,.13)}
+.mgrid .mcell:nth-last-child(-n+2){border-bottom:0}
+.mcell .stk{flex:1;font-size:13px}
+.mcell .icontile{width:36px;height:36px;border-radius:11px}
+.mcell .icontile .ic{width:19px;height:19px}
+.mcell .mv{text-align:end;font-size:13.5px;font-weight:650;color:#fff;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.mcell.has .mv{grid-column:2/-1;text-align:start;margin-top:5px;color:#cfe3ff}
+.mcell .mv.none{color:var(--text2);font-weight:400;font-size:18px}
+@media (max-width:389px){.mgrid{grid-template-columns:1fr}.mgrid .mcell:nth-last-child(2){border-bottom:1px solid rgba(255,255,255,.13)}}
+.fit{display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:16px;font-weight:650;font-size:13.5px;border:1px solid}
+.fit .ic{width:19px;height:19px}
+.fit span{unicode-bidi:plaintext}
+.fit.ok{color:#bdf5d0;border-color:rgba(67,209,122,.55);background:rgba(67,209,122,.16)}
+.fit.warn{color:#ffe4a8;border-color:rgba(255,195,90,.6);background:rgba(255,195,90,.16)}
+.fit.bad{color:#ffd0cc;border-color:rgba(255,107,97,.6);background:rgba(255,107,97,.18)}
+
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+@media (max-width:359px){.g2{grid-template-columns:1fr}}
+.ctrl{position:relative;display:flex;align-items:center;gap:12px;min-height:66px;padding:10px 14px;border-radius:22px}
+.ctrl>.ic{width:26px;height:26px}
+.ctrl .stk{flex:1;font-size:14px}
+.ctrl .switch{width:50px;height:30px}.ctrl .switch:after{width:22px;height:22px}.ctrl .switch[aria-checked=true]:after{inset-inline-start:23px}
+.ctrl{gap:10px;padding:10px 12px}
+.ctrl .val{display:block;font-size:13px;color:#8fc0ff;font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctrl select{position:absolute;inset:0;opacity:0;min-height:0;cursor:pointer}
+.switch{width:56px;height:34px;border-radius:999px;position:relative;flex:none;border:1px solid var(--g-line2);background:rgba(255,255,255,.18);transition:background .25s}
+.switch:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:inset-inline-start .25s}
+.switch[aria-checked=true]{background:linear-gradient(180deg,#4b95ff,#1d62e0);border-color:rgba(170,205,255,.8);box-shadow:0 0 14px rgba(64,140,255,.45)}
+.switch[aria-checked=true]:after{inset-inline-start:25px}
+.stepper{display:flex;align-items:center;justify-content:space-between;min-height:56px;border-radius:20px;padding:0 4px}
+.stepper button{width:44px;height:48px;font-size:24px;font-weight:500;color:#fff}
+.stepper input{border:0;background:none;width:44px;min-height:46px;text-align:center;padding:0;font-weight:700;font-size:18px;box-shadow:none!important}
+.boxin{min-height:56px;border-radius:20px;border:1px solid var(--g-line);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03))}
+.photo{display:flex;align-items:center;gap:12px;min-height:66px;padding:8px 14px;border-radius:22px;cursor:pointer;position:relative;overflow:hidden}
+.photo>.ic{width:28px;height:28px}
+.photo .stk{font-size:15px}
+.photo img{width:48px;height:48px;border-radius:12px;object-fit:cover;flex:none}
+.photox{position:absolute;top:50%;transform:translateY(-50%);inset-inline-end:10px;width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid var(--g-line);color:#fff;display:grid;place-items:center}
+.photox .ic{width:16px;height:16px}
+.notes{position:relative}
+.notes>.ic{position:absolute;z-index:2;inset-inline-start:16px;top:50%;transform:translateY(-50%);width:24px;height:24px}
+.notes input{min-height:66px;border-radius:22px;padding-inline-start:52px;font-size:15px;border:1px solid var(--g-line);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03))}
+.savewrap{padding:16px 8px 4px}
+
+/* ================= lists / dashboard ================= */
+.editbar{display:none;align-items:center;gap:10px;padding:10px 12px;margin-bottom:var(--gap);border-radius:22px;font-weight:600}
+.editing .editbar{display:flex}
+.list .it{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid rgba(255,255,255,.12)}
+.list .it:first-child{border-top:0}
+.thumb{width:54px;height:54px;border-radius:15px;background:rgba(255,255,255,.1) center/cover;border:1px solid var(--g-line2);flex:none;display:grid;place-items:center;color:var(--text2)}
+.it .t{font:700 12.5px var(--mono);color:#9cc6ff;direction:ltr;unicode-bidi:isolate}
+.it .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.it .s{font-size:12.5px;color:var(--text2);opacity:.85;unicode-bidi:plaintext}
+.it .r{margin-inline-start:auto;text-align:end;flex:none}
+.st{font-size:11.5px;font-weight:650;padding:3px 9px;border-radius:999px;display:inline-block;border:1px solid var(--g-line2);background:rgba(255,255,255,.1);color:#fff}
+.st.ok{color:#c8f7d8;border-color:rgba(67,209,122,.55);background:rgba(67,209,122,.18)}
+.st.warn{color:#ffe7b3;border-color:rgba(255,195,90,.6);background:rgba(255,195,90,.18)}
+.st.bad{color:#ffd6d2;border-color:rgba(255,107,97,.6);background:rgba(255,107,97,.2)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{min-height:42px;border-radius:999px;padding:4px 14px 4px 6px;font-size:13px;font-weight:650;white-space:nowrap;display:flex;align-items:center;gap:8px;
+  border:1px solid var(--g-line);background:var(--g-fill);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.chips button i{width:46px;height:30px;background:center/contain no-repeat;display:block}
+.chips button.all{padding:4px 16px}
+.chips button.on{border-color:rgba(170,205,255,.85);background:linear-gradient(180deg,#3d8bff,#1650c7);box-shadow:0 0 16px rgba(64,140,255,.4)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;border:1px solid var(--g-line2);background:var(--well)}
+.seg button{min-height:42px;border-radius:999px;font-weight:600;font-size:14px;color:var(--text2)}
+.seg button.on{color:#fff;background:linear-gradient(180deg,#3d8bff,#1650c7);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 12px rgba(30,100,240,.35)}
+.sfield{position:relative;margin-top:10px}
+.sfield>.ic{position:absolute;inset-inline-start:15px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--text2)}
+.sfield input{padding-inline-start:46px;border-radius:999px}
+.grp{font-size:11.5px;font-weight:700;color:#9cc6ff;letter-spacing:.8px;margin:16px 0 4px;text-transform:uppercase}
+.prog{height:7px;background:rgba(255,255,255,.12);border-radius:7px;overflow:hidden;margin-top:12px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,#1d62e0,#5aa0ff)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{padding:12px 6px;text-align:center;border-radius:18px;border:1px solid var(--g-line2);background:rgba(255,255,255,.07)}
+.stat b{display:block;font-size:24px;font-weight:700}
+.stat span{font-size:11.5px;color:var(--text2);font-weight:600}
+.empty{color:var(--text2);opacity:.7;text-align:center;padding:14px 0}
+.list input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--blue);flex:none}
+.ct{display:flex;align-items:center;gap:12px;font-weight:650;font-size:16px;margin:0 0 12px}
+.shp .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+/* reports */
+.rep{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.rep .rimg{width:84px;height:54px;background:center/contain no-repeat;flex:none}
+.rep b{display:block;font-size:16px}
+.rep small{color:var(--text2);font-size:12.5px}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.kv div{text-align:center;padding:8px 2px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid var(--g-line2)}
+.kv b{display:block;font-size:18px}
+.kv span{font-size:10.5px;color:var(--text2)}
+
+/* ================= floating dock ================= */
+nav{position:fixed;z-index:30;left:50%;transform:translateX(-50%);width:min(calc(100% - 2*var(--m)),560px);bottom:calc(10px + env(safe-area-inset-bottom));
+  display:flex;align-items:stretch;padding:7px;border-radius:34px}
+nav.glass{background:linear-gradient(160deg,rgba(255,255,255,.24),rgba(255,255,255,.08)),rgba(40,54,72,.72)}
+nav button{flex:1;min-height:64px;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;color:#fff;font-size:13px;transition:background .25s}
+nav button+button:before{content:"";position:absolute;inset-inline-start:-1px;top:18%;bottom:18%;width:1px;background:rgba(255,255,255,.18)}
+nav button[aria-current=page]:before,nav button[aria-current=page]+button:before{display:none}
+nav button .ic{width:26px;height:26px}
+nav button .stk{align-items:center;font-size:13px}
+nav button .stk .l1{font-weight:600}
+nav button[aria-current=page]{border:1px solid rgba(170,205,255,.8);
+  background:radial-gradient(120% 120% at 50% -10%,rgba(255,255,255,.4),rgba(255,255,255,0) 50%),linear-gradient(180deg,#3d8bff,#1650c7);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 20px rgba(64,140,255,.5)}
+.ncnt{position:absolute;top:6px;left:calc(50% + 8px);background:#ff453a;color:#fff;border-radius:10px;padding:0 6px;font-size:11px;line-height:17px;font-weight:700}
+
+/* ================= sheets ================= */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,16,26,.55);display:none;align-items:flex-end;justify-content:center;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.modal.on{display:flex}
+.sheet{width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:30px 30px 0 0;border-bottom:0;padding:18px var(--m) calc(20px + env(safe-area-inset-bottom));
+  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(44,58,76,.92)}
+.sheet h2{margin:2px 0 14px;font-size:18px;font-weight:650;display:flex;align-items:center;gap:10px}
+.sheet h2 .x{margin-inline-start:auto;width:38px;height:38px;border-radius:50%}
+.tagbig{font:700 46px/1.1 var(--mono);text-align:center;border-radius:24px;padding:18px 8px;margin:6px 0 12px;letter-spacing:2px;direction:ltr;
+  border:1.5px solid rgba(120,175,255,.9);background:rgba(64,140,255,.12);box-shadow:0 0 22px rgba(64,140,255,.35)}
+.menu .mi2{display:flex;align-items:center;width:100%;text-align:start;min-height:54px;padding:10px 4px;font-size:16px;border-top:1px solid rgba(255,255,255,.12);gap:14px}
+.menu h2+.mi2{border-top:0}
+.pick .it{cursor:pointer;padding:8px;border-radius:18px}
+.pick .it.on{background:rgba(64,140,255,.16);box-shadow:inset 0 0 0 1px rgba(120,175,255,.7)}
+.cimg{width:96px;height:56px;background:center/contain no-repeat;flex:none}
+.cimg.own{background-size:cover;border-radius:10px}
 .fields{display:grid;gap:10px}
+.credit{font-size:11px;color:var(--text2);opacity:.6;text-align:center;margin-top:12px}
+.toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,40,54,.95);border:1px solid var(--g-line);color:#fff;padding:11px 18px;border-radius:24px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object-fit:cover}
+.busy{position:fixed;inset:0;z-index:70;background:rgba(20,28,40,.55);display:none;place-items:center;font-size:30px}
+.busy.on{display:grid}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
 <header>
-  <div class="grow">
-    <div class="logo">Ⓗ HYUNDAI</div>
-    <h1 id="htitle">Yard Parts Logger <small>تسجيل القطع</small></h1>
+  <!-- decorative headlamp (drawn, no photo) -->
+  <svg class="lamp" viewBox="0 0 360 190" aria-hidden="true">
+    <defs>
+      <linearGradient id="hood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4b5d74" stop-opacity="0"/><stop offset=".45" stop-color="#2a3647" stop-opacity=".85"/><stop offset="1" stop-color="#151d29"/></linearGradient>
+      <linearGradient id="edge" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#cfe0ff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+      <linearGradient id="led" x1="0" x2="1"><stop offset="0" stop-color="#9cc6ff" stop-opacity="0"/><stop offset=".35" stop-color="#e8f3ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+      <filter id="glow" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="5"/></filter>
+    </defs>
+    <path d="M90 190 C 150 120, 240 70, 360 40 L360 190Z" fill="url(#hood)"/>
+    <path d="M120 190 C 170 140, 250 95, 360 70" stroke="url(#edge)" stroke-width="1.5" fill="none"/>
+    <path d="M60 30 C 160 60, 260 40, 360 0" stroke="url(#edge)" stroke-width="1" fill="none" opacity=".6"/>
+    <path d="M175 118 L 330 70 L 335 82 L 182 128Z" fill="#0e1520" opacity=".9"/>
+    <g opacity=".55"><path d="M190 140 l12 -4 m6 -2 l12 -4 m6 -2 l12 -4 m6 -2 l12 -4 m6 -2 l12 -4" stroke="#8aa4c4" stroke-width="6" stroke-linecap="round"/></g>
+    <path d="M190 116 L 328 74" stroke="url(#led)" stroke-width="7" stroke-linecap="round" filter="url(#glow)"/>
+    <path d="M190 116 L 328 74" stroke="url(#led)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="300" cy="86" r="9" fill="#cfe4ff" opacity=".85" filter="url(#glow)"/>
+  </svg>
+  <div class="hrow">
+    <button class="tilebtn glass" id="menuBtn" aria-label="Menu | القائمة"><i data-ic="menu"></i></button>
+    <div class="htitle">
+      <div class="brandrow"><img src="img/hyundai-emblem.webp" alt="" class="emb">HYUNDAI</div>
+      <h1><span class="en-only">Parts Logger Tools</span><span class="ar-only">أداة تسجيل القطع</span></h1>
+      <div class="hsub"><span class="en-only">تسجيل القطع</span><span class="ar-only">Parts Logger Tools</span></div>
+    </div>
+    <button class="tilebtn glass lang" id="langBtn" aria-label="Language">ع</button>
   </div>
-  <button class="iconbtn" id="menuBtn" aria-label="Menu">⋮</button>
 </header>
 
 <main>
-<!-- LOG -->
+<!-- ============ LOG ============ -->
 <section class="view on" id="v-log">
-  <div class="editbar"><span class="grow">✎ <span id="editTag"></span></span><button class="btn sm danger" id="delBtn">Delete | حذف</button><button class="btn sm" id="cancelEdit">✕</button></div>
+  <div class="editbar glass"><i data-ic="edit"></i><span class="grow ltr" id="editTag"></span><button class="btn sm danger" id="delBtn">Delete | حذف</button><button class="circ" id="cancelEdit" aria-label="Cancel"><i data-ic="x"></i></button></div>
 
-  <div class="card">
-    <div class="ct"><span class="num">1</span>Car<span class="ar">السيارة</span></div>
-    <select id="car"></select>
-    <div class="sub" id="carSub"></div>
+  <div class="carousel">
+    <button class="arrow glass" id="carPrev" aria-label="Previous"><i data-ic="chevron-left" class="flip"></i></button>
+    <div class="cars3" id="carStrip" role="group" aria-label="Select the Car | اختر السيارة"></div>
+    <button class="arrow glass" id="carNext" aria-label="Next"><i data-ic="chevron-right" class="flip"></i></button>
   </div>
+  <button class="vinfo glass pressable" id="carCard"></button>
 
-  <div class="card">
-    <div class="ct"><span class="num">2</span>Part number<span class="ar">رقم القطعة</span></div>
-    <div class="row">
-      <input id="pn" class="grow" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="92101-B1000">
-      <button class="btn" id="scanBtn" aria-label="Scan">▦</button>
-      <button class="btn" id="browseBtn" aria-label="Catalog">☰</button>
+  <div class="glass panel">
+    <div class="pnhead">
+      <span class="icontile blue" style="width:52px;height:52px;border-radius:16px"><i data-ic="package" style="width:28px;height:28px"></i></span>
+      <span class="stk grow">Enter the Part Number | أدخل رقم القطعة</span>
+      <button class="tilebtn lg glass" id="scanBtn" aria-label="Scan | مسح"><i data-ic="scan-barcode"></i></button>
+    </div>
+    <div class="search">
+      <button class="sbtn" id="browseBtn" aria-label="Catalog | الكتالوج"><i data-ic="search"></i></button>
+      <input id="pn" data-keep class="grow" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter part number / أدخل رقم القطعة">
     </div>
   </div>
 
-  <div class="card pd" id="pdCard">
-    <div class="ct"><span class="num">3</span>Part data<span class="ar">بيانات القطعة</span></div>
-    <div id="pd"><div class="empty">—</div></div>
-  </div>
+  <div class="glass panel">
+    <div class="pdtitle"><i data-ic="clipboard"></i><span class="dual">Part Data | بيانات القطعة</span></div>
+    <div class="mgrid" id="pd"></div>
+    <div id="fit"></div>
 
-  <div class="card">
-    <div class="ct"><span class="num">4</span>Condition<span class="ar">الحالة</span></div>
-    <div class="seg" id="grade">
-      <button data-v="A"><b>A</b>Like new<br>ممتاز</button>
-      <button data-v="B"><b>B</b>Good<br>جيد</button>
-      <button data-v="C"><b>C</b>Fair<br>مقبول</button>
-      <button data-v="D"><b>D</b>Damaged<br>تالف</button>
+    <div class="g2">
+      <div class="ctrl glass">
+        <i data-ic="clipboard"></i>
+        <span class="grow" style="min-width:0"><span class="stk">Condition | الحالة</span><span class="val" id="gradeTxt"></span></span>
+        <i data-ic="chevron-down" style="width:20px;height:20px"></i>
+        <select id="gradeSel" aria-label="Condition | الحالة">
+          <option value="">—</option>
+          <option value="A">A – Like new | A – ممتاز</option>
+          <option value="B">B – Good | B – جيد</option>
+          <option value="C">C – Fair | C – مقبول</option>
+          <option value="D">D – Damaged | D – تالف</option>
+        </select>
+      </div>
+      <div class="ctrl glass">
+        <i data-ic="check-circle"></i>
+        <span class="grow" style="min-width:0"><span class="stk">Collected? | تم الاستلام</span><span class="val hide" id="collTxt"></span></span>
+        <button class="switch" id="collSw" role="switch" aria-checked="true" aria-label="Collected? | تم الاستلام"></button>
+      </div>
     </div>
-  </div>
 
-  <div class="card">
-    <div class="ct"><span class="num">5</span>Qty &amp; box<span class="ar">الكمية والصندوق</span></div>
-    <div class="row">
-      <div class="stepper"><button id="qm">−</button><input id="qty" type="number" inputmode="numeric" value="1" min="1"><button id="qp">+</button></div>
-      <input id="box" class="grow" placeholder="Box | صندوق" autocomplete="off">
+    <div class="g2">
+      <div class="stepper glass"><button id="qm" aria-label="−">−</button><input id="qty" type="number" inputmode="numeric" value="1" min="1" aria-label="Qty | الكمية"><button id="qp" aria-label="+">+</button></div>
+      <input id="box" class="boxin" placeholder="Box / location | الصندوق / الموقع" autocomplete="off">
     </div>
-    <input id="notes" style="margin-top:8px" placeholder="Notes | ملاحظات" autocomplete="off">
-  </div>
 
-  <div class="card">
-    <div class="ct"><span class="num">6</span>Photo<span class="ar">صورة</span></div>
-    <div style="position:relative">
-      <label class="photo" id="photoBox"><span id="photoPh">📷</span><img id="photoImg" class="hide" alt=""><input type="file" id="photoIn" accept="image/*" capture="environment" class="hide"></label>
-      <button class="photox hide" id="photoX" aria-label="Remove">✕</button>
+    <div class="g2">
+      <div style="position:relative">
+        <label class="photo glass" id="photoBox">
+          <i data-ic="camera"></i><img id="photoImg" class="hide" alt="">
+          <span class="stk" id="photoPh">Photo | صورة القطعة</span>
+          <input type="file" id="photoIn" accept="image/*" capture="environment" class="hide">
+        </label>
+        <button class="photox hide" id="photoX" aria-label="Remove | حذف"><i data-ic="x"></i></button>
+      </div>
+      <div class="notes"><i data-ic="edit"></i><input id="notes" data-keep placeholder="Notes / ملاحظات" autocomplete="off"></div>
     </div>
-  </div>
 
-  <div class="card">
-    <div class="ct"><span class="num">7</span>Collected?<span class="ar">تم الجمع؟</span></div>
-    <div class="seg yn" style="--n:2" id="coll">
-      <button data-v="1" class="y"><b>✔</b>Yes | نعم</button>
-      <button data-v="0" class="n"><b>✘</b>No | لا</button>
-    </div>
+    <div class="savewrap"><button class="btn pri big" id="saveBtn"><i data-ic="package" style="width:28px;height:28px"></i><span class="dual">Save Part | حفظ القطعة</span></button></div>
   </div>
-
-  <button class="btn pri big" id="saveBtn">Save | حفظ</button>
 </section>
 
-<!-- PARTS -->
+<!-- ============ PARTS ============ -->
 <section class="view" id="v-parts">
   <div class="chips" id="pCars"></div>
-  <div class="card">
-    <div class="seg" style="--n:2" id="pMode">
+  <div class="glass panel">
+    <div class="seg" id="pMode">
       <button data-v="log" class="on">Logged | المسجلة</button>
       <button data-v="check">Checklist | القائمة</button>
     </div>
-    <input id="pSearch" style="margin-top:10px" placeholder="🔍" autocomplete="off">
+    <div class="sfield"><i data-ic="search"></i><input id="pSearch" placeholder="Search | بحث" autocomplete="off"></div>
   </div>
-  <div class="card" id="pSummary"></div>
-  <div class="card list" id="pList"></div>
+  <div class="glass panel" id="pSummary"></div>
+  <div class="glass panel list" id="pList"></div>
 </section>
 
-<!-- SHIP -->
+<!-- ============ SHIPMENTS ============ -->
 <section class="view" id="v-ship">
-  <div class="card">
-    <div class="ct"><span class="num">1</span>Ready to ship<span class="ar">جاهز للشحن</span></div>
-    <div id="readyList"></div>
+  <div class="glass panel">
+    <div class="ct"><span class="icontile blue"><i data-ic="truck"></i></span><span class="stk">Ready to ship | جاهز للشحن</span></div>
+    <div id="readyList" class="list"></div>
   </div>
-  <div class="card">
-    <div class="ct"><span class="num">2</span>Shipment no.<span class="ar">رقم الشحنة</span></div>
-    <input id="shipNo" autocomplete="off">
-    <button class="btn pri big" style="margin-top:12px" id="createShip">Create shipment | إنشاء شحنة</button>
+  <div class="glass panel">
+    <div class="ct"><span class="icontile"><i data-ic="tag"></i></span><span class="stk">Shipment no. | رقم الشحنة</span></div>
+    <input id="shipNo" autocomplete="off" class="ltr">
+    <div class="savewrap" style="padding-bottom:0"><button class="btn pri big" id="createShip"><i data-ic="truck"></i>Create shipment | إنشاء شحنة</button></div>
   </div>
-  <div class="card shp list" id="shipList"></div>
+  <div class="glass panel shp list" id="shipList"></div>
+</section>
+
+<!-- ============ REPORTS ============ -->
+<section class="view" id="v-reports">
+  <div class="glass panel" id="repTotal"></div>
+  <div id="repCars"></div>
 </section>
 </main>
 
-<nav>
-  <button data-v="log" class="on"><i>＋</i>Log | تسجيل</button>
-  <button data-v="parts"><i>▤</i>Parts | القطع</button>
-  <button data-v="ship"><i>⇪<span class="cnt hide" id="readyCnt"></span></i>Ship | شحن</button>
+<nav class="glass" aria-label="Main">
+  <button data-v="log" aria-current="page"><i data-ic="scan-barcode"></i><span class="stk">Log | تسجيل</span></button>
+  <button data-v="parts"><i data-ic="package"></i><span class="stk">Parts | القطع</span></button>
+  <button data-v="ship"><i data-ic="truck"></i><span class="stk">Shipments | الشحنات</span><span class="ncnt hide" id="readyCnt"></span></button>
+  <button data-v="reports"><i data-ic="chart"></i><span class="stk">Reports | التقارير</span></button>
 </nav>
 
-<!-- modals -->
-<div class="modal" id="m-saved"><div class="sheet">
-  <h2>✔ Saved | تم الحفظ</h2>
+<!-- ============ sheets ============ -->
+<div class="modal" id="m-saved"><div class="sheet glass">
+  <h2><i data-ic="check-circle"></i>Saved | تم الحفظ</h2>
   <div class="tagbig" id="savedTag"></div>
-  <div class="sub" style="text-align:center;margin:-6px 0 14px" id="savedName"></div>
-  <button class="btn pri big" id="nextBtn">Next part | القطعة التالية</button>
+  <div style="text-align:center;margin:-4px 0 16px;color:var(--text2);font-weight:600" id="savedName"></div>
+  <button class="btn pri big" id="nextBtn"><i data-ic="plus"></i>Next part | القطعة التالية</button>
 </div></div>
 
-<div class="modal" id="m-browse"><div class="sheet">
-  <h2>Catalog | الكتالوج<button class="iconbtn" data-close>✕</button></h2>
-  <input id="bSearch" placeholder="🔍" autocomplete="off">
+<div class="modal" id="m-browse"><div class="sheet glass">
+  <h2><i data-ic="clipboard"></i>Catalog | الكتالوج<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <div class="sfield" style="margin-top:0"><i data-ic="search"></i><input id="bSearch" placeholder="Search | بحث" autocomplete="off"></div>
   <div class="list" id="bList" style="margin-top:6px"></div>
 </div></div>
 
-<div class="modal" id="m-scan"><div class="sheet">
-  <h2>Scan | مسح<button class="iconbtn" data-close>✕</button></h2>
+<div class="modal" id="m-scan"><div class="sheet glass">
+  <h2><i data-ic="scan-barcode"></i>Scan | مسح<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
   <video id="scanv" playsinline muted></video>
 </div></div>
 
-<div class="modal" id="m-menu"><div class="sheet menu">
-  <h2>Menu | القائمة<button class="iconbtn" data-close>✕</button></h2>
-  <button id="mCars">🚗 Cars | السيارات</button>
-  <button id="mBackup">💾 Backup | نسخة احتياطية</button>
-  <button id="mRestore">↺ Restore | استعادة</button>
-  <button id="mImport">📥 Workshop file | ملف الورشة</button>
-  <input type="file" id="restoreIn" accept=".json,application/json" class="hide">
-  <input type="file" id="importIn" accept=".xlsx" class="hide">
-  <div class="sub" id="verTxt" style="text-align:center;margin-top:8px"></div>
+<div class="modal" id="m-carpick"><div class="sheet glass">
+  <h2><i data-ic="car-front"></i>Select the Car | اختر السيارة<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <div class="list pick" id="carPick"></div>
+  <div class="row" style="margin-top:12px">
+    <label class="btn grow"><i data-ic="camera"></i>Car photo | صورة السيارة<input type="file" id="carPhotoIn" accept="image/*" capture="environment" class="hide"></label>
+    <button class="btn grow" id="addCarBtn"><i data-ic="plus"></i>New car | سيارة جديدة</button>
+  </div>
+  <div class="credit" id="credit"></div>
 </div></div>
 
-<div class="modal" id="m-cars"><div class="sheet">
-  <h2>Cars | السيارات<button class="iconbtn" data-close>✕</button></h2>
+<div class="modal" id="m-menu"><div class="sheet glass menu">
+  <h2>Menu | القائمة<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <button class="mi2" id="mCars"><i data-ic="car-front"></i>Cars | السيارات</button>
+  <button class="mi2" id="mBackup"><i data-ic="database"></i>Backup | نسخة احتياطية</button>
+  <button class="mi2" id="mRestore"><i data-ic="undo-2"></i>Restore | استعادة</button>
+  <button class="mi2" id="mImport"><i data-ic="list-check"></i>Workshop file | ملف الورشة</button>
+  <input type="file" id="restoreIn" accept=".json,application/json" class="hide">
+  <input type="file" id="importIn" accept=".xlsx" class="hide">
+  <div class="credit" id="verTxt"></div>
+</div></div>
+
+<div class="modal" id="m-cars"><div class="sheet glass">
+  <h2><i data-ic="car-front"></i>Cars | السيارات<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
   <div class="list" id="carList"></div>
-  <div class="grp">＋ New car | سيارة جديدة</div>
+  <div class="grp">+ New car | سيارة جديدة</div>
   <div class="fields">
     <input id="ncId" placeholder="Car ID  (CAR-05 TUCSON)">
     <select id="ncModel"></select>
-    <input id="ncVin" placeholder="VIN" autocapitalize="characters">
+    <input id="ncVin" placeholder="VIN" autocapitalize="characters" class="ltr">
     <div class="row"><input id="ncYear" placeholder="Year | السنة" inputmode="numeric"><select id="ncMarket"><option>MES</option><option>GEN</option><option>GCC</option><option>US</option><option>EUR</option><option>OTHER</option></select></div>
     <input id="ncColor" placeholder="Colour | اللون">
-    <button class="btn pri big" id="ncSave">Add car | إضافة</button>
+    <button class="btn pri big" id="ncSave"><i data-ic="plus"></i>Add car | إضافة</button>
   </div>
 </div></div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 <div class="busy" id="busy">⏳</div>
 
+<script src="icons.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>
