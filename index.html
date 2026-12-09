@@ -501,6 +501,9 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   <div class="set"><span class="stk">Keep box for next part | إبقاء الصندوق للقطعة التالية</span><button class="switch" id="sKeepBox" role="switch" aria-checked="true"></button></div>
   <div class="set"><span class="stk">Vibrate on save | اهتزاز عند الحفظ</span><button class="switch" id="sVibe" role="switch" aria-checked="true"></button></div>
   <div class="set"><span class="stk">Shipment prefix | بادئة الشحنة</span><input id="sShipPfx" class="ltr" style="max-width:120px" autocomplete="off"></div>
+  <div class="grp">Parts catalogs | كتالوجات القطع</div>
+  <div class="list" id="catList"></div>
+  <button class="btn pri grow" id="catImport" style="width:100%;margin-top:8px"><i data-ic="file-spreadsheet"></i>Import catalog | استيراد كتالوج</button>
   <div class="grp">Sync phones (Google Drive) | مزامنة الهواتف (جوجل درايف)</div>
   <div id="syOff">
     <div class="fields">
@@ -531,6 +534,22 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
     <button class="btn sm danger grow" id="sWipe"><i data-ic="trash-2"></i>Erase all data | مسح كل البيانات</button>
   </div>
   <div class="credit" id="sVer"></div>
+</div></div>
+
+<div class="modal" id="m-catimp"><div class="sheet glass">
+  <h2><i data-ic="file-spreadsheet"></i>Import catalog | استيراد كتالوج<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <div class="s" style="color:var(--text2);font-size:13.5px;margin-bottom:10px">Microcat vehicle PDF (Hyundai / Kia), or an Excel list with "Part no." and "Part name" columns. | ملف PDF من Microcat (هيونداي / كيا) أو ملف Excel فيه عمودا "رقم القطعة" و"اسم القطعة".</div>
+  <div class="row"><button class="btn pri grow" id="ciPick"><i data-ic="plus"></i>Choose file | اختر ملف</button><button class="btn grow" id="ciTemplate"><i data-ic="file-spreadsheet"></i>Excel template | نموذج Excel</button></div>
+  <input type="file" id="ciFile" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hide">
+  <div id="ciPreview" class="hide" style="margin-top:14px">
+    <div class="s" id="ciInfo" style="font-size:13.5px;color:var(--text2)"></div>
+    <div class="fields" style="margin-top:10px">
+      <input id="ciModel" placeholder="Model name (e.g. ACCENT 2018) | اسم الموديل" autocapitalize="characters" autocomplete="off">
+      <input id="ciCodes" class="ltr" placeholder="Part-number code, optional (e.g. 1R) | رمز الموديل في رقم القطعة (اختياري)" autocapitalize="characters" autocomplete="off">
+      <div class="set hide" id="ciCarRow" style="border-top:0"><span class="stk">Also add this car | إضافة هذه السيارة أيضاً</span><button class="switch" id="ciCar" role="switch" aria-checked="true"></button></div>
+      <button class="btn pri big" id="ciSave"><i data-ic="check"></i>Save catalog | حفظ الكتالوج</button>
+    </div>
+  </div>
 </div></div>
 
 <div class="toast" id="toast" role="status"></div>

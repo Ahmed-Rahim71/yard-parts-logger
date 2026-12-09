@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.6.0';
+const VERSION = '3.7.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -69,10 +69,10 @@ const RECEIVED = {yes:'✔ Received | استلمت', missing:'✘ Missing | مف
 let dbp;
 function db(){
   return dbp ||= new Promise((res, rej) => {
-    const r = indexedDB.open('yardlog', 2);
+    const r = indexedDB.open('yardlog', 3);
     r.onupgradeneeded = () => {
       const d = r.result, mk = (n, o) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o); };
-      mk('parts', {keyPath:'tag'}); mk('cars', {keyPath:'id'}); mk('ships', {keyPath:'id'}); mk('photos'); mk('meta'); mk('outbox', {autoIncrement:true});
+      mk('parts', {keyPath:'tag'}); mk('cars', {keyPath:'id'}); mk('ships', {keyPath:'id'}); mk('photos'); mk('meta'); mk('outbox', {autoIncrement:true}); mk('catalogs', {keyPath:'model'});
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -93,11 +93,12 @@ const putRaw = (st, v, k) => tx(st, 'readwrite', s => k === undefined ? s.put(v)
 const get = (st, k) => tx(st, 'readonly', s => s.get(k));
 const delRaw = (st, k) => tx(st, 'readwrite', s => s.delete(k));
 /* every local change to cars, parts and shipments is also queued for Google Drive sync */
-const SYNCED = {parts:'part', cars:'car', ships:'ship'};
+const SYNCED = {parts:'part', cars:'car', ships:'ship', catalogs:'catalog'};
 async function put(st, v, k){
   if (SYNCED[st]) v.updated = new Date().toISOString();
   await putRaw(st, v, k);
   if (!SYNC.on()) return;
+  if (st === 'catalogs') { for (const e of catalogEvents(v)) await SYNC.queue(e); return; }
   if (SYNCED[st]) await SYNC.queue({kind:SYNCED[st], id:v.tag || v.id, op:'put', data:v, ts:v.updated});
   else if (st === 'photos') await SYNC.queue({kind:'photo', id:k, op:'up', ts:new Date().toISOString()});
 }
@@ -117,6 +118,22 @@ const CAT_KEY = {}, CAT_BASE = {};
 CAT.forEach(c => { CAT_KEY[c.model + '|' + c.base] ||= c; CAT_BASE[c.base] ||= c; });
 const clean = s => String(s || '').toUpperCase().replace(/[\s\-.]/g, '');
 const VER = {}; S.verified.forEach(v => VER[clean(v[0])] = v[1]);
+const BASE_CAT = CAT.slice(), BASE_MODELS = Object.keys(MODELS), BASE_VER = {...VER};
+let CATS = [];
+function applyCatalogs(list){
+  CATS = list;
+  for (const k of Object.keys(MODELS)) if (!BASE_MODELS.includes(k)) delete MODELS[k];
+  CAT.length = 0; CAT.push(...BASE_CAT);
+  for (const k of Object.keys(VER)) delete VER[k]; Object.assign(VER, BASE_VER);
+  for (const c of list) {
+    MODELS[c.model] = {desc:c.desc || '', codes:c.codes || [], shared:c.shared || [], imported:true, body:c.body || ''};
+    for (const r of c.rows) CAT.push({model:c.model, base:r[0], name:r[1], func:r[2] || '', group:r[3] || 'OTHER', sub:r[4] || '', qty:+r[5] || 1, spec:r[6] || '', source:r[7] || ''});
+    for (const pn of c.ver || []) VER[clean(pn)] = c.model;
+  }
+  for (const k of Object.keys(CAT_KEY)) delete CAT_KEY[k];
+  for (const k of Object.keys(CAT_BASE)) delete CAT_BASE[k];
+  CAT.forEach(x => { CAT_KEY[x.model + '|' + x.base] ||= x; CAT_BASE[x.base] ||= x; });
+}
 const RULES = {}; S.rules.forEach(r => RULES[r[0] + '|' + r[1]] = r[2]);
 
 /* ---------- car pictures (supplied by the owner) ---------- */
@@ -146,7 +163,7 @@ function lookup(carId, raw){
   else if (RULES[car.market + '|' + base]) chk = RULES[car.market + '|' + base];
   else if (VER[cl] === model) chk = '✔ OFFICIAL MATCH – ' + model;
   else if (!row) chk = any ? '✘ WRONG CAR – ' + any.model : '✘ NOT IN CATALOG';
-  else if (cl.length < 7) chk = '✔ IN CATALOG – ' + model;
+  else if (cl.length < 7 || !m.codes.length) chk = '✔ IN CATALOG – ' + model;
   else {
     const code = cl.slice(5, 7);
     if (m.codes.includes(code)) chk = '✔ MATCHES ' + model + ' (code ' + code + ')';
@@ -179,7 +196,8 @@ function partStatus(p){
 }
 
 async function loadAll(){
-  [cars, parts, ships] = await Promise.all([all('cars'), all('parts'), all('ships')]);
+  let cl; [cars, parts, ships, cl] = await Promise.all([all('cars'), all('parts'), all('ships'), all('catalogs')]);
+  applyCatalogs(cl.sort((a, b) => a.model.localeCompare(b.model)));
   cars.sort((a, b) => a.id.localeCompare(b.id, undefined, {numeric:true}));
   parts.sort((a, b) => b.created.localeCompare(a.created));
   ships.sort((a, b) => b.created.localeCompare(a.created));
@@ -238,7 +256,7 @@ async function resolveCarImg(c){
   const own = await get('photos', 'car|' + c.id);
   let u = '';
   if (own) u = URL.createObjectURL(own);
-  else u = CAR_IMGS[c.model] || Object.entries(CAR_IMGS).find(([m]) => m.split(' ')[0] === String(c.model).split(' ')[0])?.[1] || (/GENESIS|SONATA|ELANTRA|ACCENT|AZERA/i.test(c.model) ? 'img/sedan.svg' : 'img/suv.svg');
+  else u = CAR_IMGS[c.model] || Object.entries(CAR_IMGS).find(([m]) => m.split(' ')[0] === String(c.model).split(' ')[0])?.[1] || (/GENESIS|SONATA|ELANTRA|ACCENT|AZERA|CERATO|OPTIMA|K5|CAMRY|COROLLA|SEDAN/i.test(c.model) || MODELS[c.model]?.body === 'sedan' ? 'img/sedan.svg' : 'img/suv.svg');
   carOwn[c.id] = !!own;
   return carPhotoURL[c.id] = u;
 }
@@ -770,7 +788,7 @@ async function backup(){
   for (const p of parts) if (p.hasPhoto) { const b = await get('photos', p.tag); if (b) photos[p.tag] = await b64(b); }
   const meta = {}; const d = await db();
   await new Promise(res => { const t = d.transaction('meta'); const s = t.objectStore('meta'); s.openCursor().onsuccess = e => { const c = e.target.result; if (c) { meta[c.key] = c.value; c.continue(); } }; t.oncomplete = res; });
-  const data = {app:'yard-parts-logger', version:VERSION, at:new Date().toISOString(), cars, parts, ships, meta, photos};
+  const data = {app:'yard-parts-logger', version:VERSION, at:new Date().toISOString(), cars, parts, ships, meta, photos, catalogs:await all('catalogs')};
   busy(false);
   const f = new File([JSON.stringify(data)], `YardParts_Backup_${today()}.json`, {type:'application/json'});
   if (navigator.canShare?.({files:[f]})) { try { await navigator.share({files:[f]}); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -783,6 +801,7 @@ async function restore(file){
     if (d.app !== 'yard-parts-logger') throw new Error('file');
     if (!confirm(`↺ ${d.parts.length} parts, ${d.ships.length} shipments?`)) return;
     busy(true);
+    for (const c of d.catalogs || []) await put('catalogs', c);
     for (const c of d.cars) await put('cars', c);
     for (const p of d.parts) await put('parts', p);
     for (const s of d.ships) await put('ships', s);
@@ -921,8 +940,27 @@ const SYNC = {
 };
 const photoName = key => key.startsWith('car|') ? 'car_' + key.slice(4) + '.jpg' : key + '.jpg';
 const b64of = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+function catalogEvents(c){
+  const {rows, ...head} = c, n = Math.max(1, Math.ceil(rows.length / 120));
+  const evs = [{kind:'catalog', id:c.model, op:'put', data:{...head, n}, ts:c.updated}];
+  for (let i = 0; i < n; i++) evs.push({kind:'catchunk', id:c.model + '#' + i, op:'put', data:{model:c.model, updated:c.updated, i, n, rows:rows.slice(i * 120, i * 120 + 120)}, ts:c.updated});
+  return evs;
+}
+async function assembleCatalog(model){
+  const head = await get('meta', 'cathead|' + model); if (!head) return false;
+  const cur = await get('catalogs', model), tomb = await get('meta', 'tomb|catalog|' + model);
+  if ((cur && (cur.updated || '') >= head.updated) || (tomb && tomb >= head.updated)) return false;
+  const rows = [];
+  for (let i = 0; i < head.n; i++) { const ch = await get('meta', 'catchunk|' + model + '|' + i); if (!ch || ch.updated !== head.updated) return false; rows.push(...ch.rows); }
+  const {n, ...rest} = head;
+  await putRaw('catalogs', {...rest, rows});
+  await delRaw('meta', 'cathead|' + model); for (let i = 0; i < head.n; i++) await delRaw('meta', 'catchunk|' + model + '|' + i);
+  return true;
+}
 async function applyRemote(ev, need){
-  const store = {part:'parts', car:'cars', ship:'ships'}[ev.kind]; if (!store) return false;
+  if (ev.kind === 'catalog' && ev.op === 'put') { if (ev.data) await putRaw('meta', ev.data, 'cathead|' + ev.id); return assembleCatalog(ev.id); }
+  if (ev.kind === 'catchunk') { const d = ev.data; if (!d) return false; await putRaw('meta', d, 'catchunk|' + d.model + '|' + d.i); return assembleCatalog(d.model); }
+  const store = {part:'parts', car:'cars', ship:'ships', catalog:'catalogs'}[ev.kind]; if (!store) return false;
   const ts = typeof ev.ts === 'string' ? ev.ts : new Date(ev.ts).toISOString();
   const cur = await get(store, ev.id), tomb = await get('meta', 'tomb|' + ev.kind + '|' + ev.id);
   if (ev.op === 'del') {
@@ -956,8 +994,9 @@ async function syncConnect(){
     if (j.taken) throw new Error(pick(`Letter ${letter} is used by another phone. Used: ${j.used.join(', ')} | الحرف ${letter} مستخدم في هاتف آخر. المستخدم: ${j.used.join(', ')}`));
     Object.assign(localStorage, {syncUrl:url, syncKey:key, syncLetter:letter, syncSheet:j.sheet || ''});
     if (!await get('meta', 'syncInit')) {
-      const [cs, ps, ss, pk] = await Promise.all([all('cars'), all('parts'), all('ships'), tx('photos', 'readonly', s => s.getAllKeys())]);
+      const [cs, ps, ss, pk, ks] = await Promise.all([all('cars'), all('parts'), all('ships'), tx('photos', 'readonly', s => s.getAllKeys()), all('catalogs')]);
       await tx('outbox', 'readwrite', s => {
+        ks.forEach(k => catalogEvents(k).forEach(e => s.add(e)));
         cs.forEach(c => s.add({kind:'car', id:c.id, op:'put', data:c, ts:c.updated || ''}));
         ss.forEach(x => s.add({kind:'ship', id:x.id, op:'put', data:x, ts:x.updated || ''}));
         ps.forEach(p => s.add({kind:'part', id:p.tag, op:'put', data:p, ts:p.updated || ''}));
@@ -995,9 +1034,158 @@ async function renderSyncBox(){
   $('#sySheet').classList.toggle('hide', !localStorage.syncSheet);
 }
 
+/* ---------- parts catalogs: import a Microcat PDF or an Excel list ---------- */
+const OPT_RE = /\b(\d{2}[0-9A-Z]{2}[A-Z][0-9A-Z])\b/g;
+function familyMap(){   // which Microcat option families describe each part base (learned from the built-in catalogs)
+  const m = {};
+  for (const r of BASE_CAT) for (const x of String(r.spec).matchAll(OPT_RE)) (m[r.base] ||= new Set()).add(x[1].slice(0, 4));
+  return m;
+}
+async function pdfLines(file){
+  await lib('vendor/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const lines = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent(), rows = {};
+    for (const it of tc.items) { if (!it.str.trim()) continue; const y = Math.round(it.transform[5] / 3); (rows[y] ||= []).push(it); }
+    Object.keys(rows).sort((a, b) => b - a).forEach(y => lines.push(rows[y].sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).join(' ').replace(/\s+/g, ' ')));
+  }
+  return lines;
+}
+function parseMicrocat(lines){
+  const txt = lines.join('\n'), g = re => (txt.match(re) || [])[1]?.trim() || '';
+  const info = {catalogue:g(/Catalogue:\s*(.+?)\s+Date:/), vin:g(/VIN:\s*([A-HJ-NPR-Z0-9]{17})/), build:g(/Build Date:\s*([\d\/]+)/),
+    body:g(/BODY TYPE:\s*(.+)/), engine:g(/ENGINE CAPACITY:\s*(.+)/), engType:g(/ENGINE TYPE:\s*(.+)/), trans:g(/TRANSAXLE:\s*(.+)/), fuel:g(/FUEL TYPE:\s*(.+)/),
+    year:g(/Model Year:\s*(\d{4})/), region:g(/Region:\s*(\w+)/), country:g(/Country:\s*(.+)/), engNo:g(/Engine Number:\s*(\S+)/), transNo:g(/Transmission Number:\s*(\S+)/),
+    ext:'', int:'', opts:{}};
+  const i = lines.findIndex(l => /^Exterior Colou?r/.test(l)); if (i >= 0) info.ext = (lines[i + 1] || '').replace(/^\w+:\s*/, '');
+  const j = lines.findIndex(l => /^Interior Colou?r/.test(l)); if (j >= 0) info.int = (lines[j + 1] || '').replace(/^\w+:\s*/, '');
+  for (const l of lines) { const m = l.match(/^(\d{2}[0-9A-Z]{2}[A-Z][0-9A-Z]):\s*(.+)$/); if (m) info.opts[m[1]] = m[2].trim(); }
+  if (!info.catalogue && !info.vin) throw new Error(pick('This PDF is not a Microcat vehicle report | هذا الملف ليس تقرير Microcat'));
+  return info;
+}
+function catalogFromMicrocat(info){
+  const strip = s => String(s).replace(/^\([^)]*\)\s*/, '');
+  const sedan = /SEDAN|4DR/i.test(info.body), cc = +(info.engine.match(/(\d{4})\s*CC/) || [])[1] || 0, big = cc >= 3000;
+  const rwd = /RWD|4WD|AWD/i.test(info.trans) || big;
+  const prefer = sedan ? ['GENESIS DH 2015'] : ['TUCSON NX4 2022', 'CRETA GS 2016'];
+  const pickRow = base => { const all = BASE_CAT.filter(r => r.base === base); return (big ? all.find(r => r.model === 'GENESIS DH 2015') : null) || all.find(r => prefer.includes(r.model)) || all[0]; };
+  const fam = familyMap(), byFam = {};
+  for (const [code, d] of Object.entries(info.opts)) (byFam[code.slice(0, 4)] ||= []).push(`${d} (${code})`);
+  const bases = [...new Set(BASE_CAT.map(r => r.base))].filter(b => {
+    const r = pickRow(b), n = r.name.toLowerCase();
+    if (sedan && /tail gate panel|panel assy - tail gate/.test(n)) return false;
+    if (!sedan && /trunk lid/.test(n) && !/tail gate/.test(n)) return false;
+    if (!rwd && /propeller|rear differential/.test(n)) return false;
+    return true;
+  });
+  const rows = bases.map(b => {
+    const r = pickRow(b);
+    let spec = [...(fam[b] || [])].flatMap(f => byFam[f] || []).join('; ');
+    if (b === '21101') spec = [strip(info.engine), strip(info.engType), info.engNo ? '(' + info.engNo.slice(0, 4) + ')' : ''].filter(Boolean).join(' ');
+    if (b === '45000' || b === '43000') spec = strip(info.trans);
+    return [r.base, r.name, r.func, r.group, r.sub, r.qty, spec, 'Hyundai base list + Microcat options'];
+  });
+  const name = (info.catalogue.replace(/\s*\(.*\)\s*$/, '') + ' ' + (info.year || '')).trim().toUpperCase();
+  return {model:name, desc:`Hyundai ${info.catalogue}, ${strip(info.engine)}, ${strip(info.trans)}, ${strip(info.body)}${info.region ? ', ' + info.region + ' spec' : ''} (Microcat)`,
+    codes:[], shared:[], ver:[], body:sedan ? 'sedan' : 'suv', rows, from:'pdf', vin:info.vin};
+}
+async function catalogFromExcel(file){
+  await lib('vendor/exceljs.min.js');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets.find(w => w.rowCount > 1); if (!ws) throw new Error('Excel');
+  const val = c => { const v = c?.value; return v == null ? '' : typeof v === 'object' ? (v.text ?? v.result ?? (v.richText || []).map(x => x.text).join('') ?? '') : v; };
+  let hr = 1, H = {};
+  for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
+    const row = ws.getRow(r), h = {};
+    row.eachCell((c, i) => { const s = String(val(c)).toLowerCase();
+      if (/part\s*(no|num|#)|^p\/n|^pn$|^base|رقم/.test(s) && !h.pn) h.pn = i;
+      else if (/name|desc|اسم|وصف/.test(s) && !h.name) h.name = i;
+      else if (/sub/.test(s) && !h.sub) h.sub = i;
+      else if (/group|category|مجموعة/.test(s) && !h.group) h.group = i;
+      else if (/qty|quantity|كمية/.test(s) && !h.qty) h.qty = i;
+      else if (/function|use|وظيفة/.test(s) && !h.func) h.func = i;
+      else if (/spec|note|مواصفات/.test(s) && !h.spec) h.spec = i; });
+    if (h.pn && h.name) { hr = r; H = h; break; }
+  }
+  if (!H.pn) throw new Error(pick('Could not find the "Part no." and "Part name" columns | لم يتم العثور على عمودي رقم القطعة واسم القطعة'));
+  const rows = [], ver = [], codes = {}, seen = new Set();
+  for (let r = hr + 1; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r), pn = String(val(row.getCell(H.pn))).trim(); if (!pn) continue;
+    const cl = clean(pn); if (cl.length < 5) continue;
+    if (cl.length >= 7) { ver.push(pn); codes[cl.slice(5, 7)] = (codes[cl.slice(5, 7)] || 0) + 1; }
+    const base = cl.slice(0, 5); if (seen.has(base)) continue; seen.add(base);
+    const g = k => H[k] ? String(val(row.getCell(H[k]))).trim() : '';
+    rows.push([base, g('name') || base, g('func'), (g('group') || 'OTHER').toUpperCase(), g('sub'), +g('qty') || 1, g('spec'), 'Imported Excel']);
+  }
+  if (!rows.length) throw new Error(pick('No parts found in the file | لا توجد قطع في الملف'));
+  const tot = Object.values(codes).reduce((a, b) => a + b, 0);
+  const top = Object.entries(codes).sort((a, b) => b[1] - a[1]).filter(([, n]) => n >= Math.max(2, tot * .2)).map(([c]) => c).slice(0, 3);
+  return {model:ws.name && !/^sheet/i.test(ws.name) ? ws.name.toUpperCase() : '', desc:'Imported from ' + file.name, codes:top, shared:[], ver, body:'', rows, from:'excel'};
+}
+let catDraft = null;
+async function catFile(file){
+  busy(true);
+  try {
+    if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') { const info = parseMicrocat(await pdfLines(file)); catDraft = catalogFromMicrocat(info); catDraft.info = info; }
+    else catDraft = await catalogFromExcel(file);
+    renderCatDraft();
+  } catch (e) { console.error(e); toast('✘ ' + (e.message || e)); }
+  busy(false);
+}
+function renderCatDraft(){
+  const d = catDraft, box = $('#ciPreview'); if (!d) { box.classList.add('hide'); return; }
+  box.classList.remove('hide');
+  $('#ciModel').value = d.model; $('#ciCodes').value = d.codes.join(', ');
+  const i = d.info, carExists = i?.vin && cars.some(c => c.vin === i.vin);
+  $('#ciInfo').innerHTML = (i ? `<div><b>${esc(i.catalogue)}</b></div><div>${esc([i.engine.replace(/^\([^)]*\)\s*/, ''), i.trans.replace(/^\([^)]*\)\s*/, '')].filter(Boolean).join(' · '))}</div><div class="ltr">${esc(i.vin)}</div>` : '') +
+    `<div style="margin-top:6px"><b>${d.rows.length}</b> ${pick('parts in the list | قطعة في القائمة')}${d.ver.length ? ` · ${d.ver.length} ${pick('full part numbers | رقم كامل')}` : ''}</div>`;
+  $('#ciCarRow').classList.toggle('hide', !i?.vin || carExists);
+  $('#ciCar').setAttribute('aria-checked', 'true');
+}
+async function saveCatalog(){
+  const d = catDraft; if (!d) return;
+  const model = $('#ciModel').value.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!model) { $('#ciModel').focus(); return toast(pick('Model name | اسم الموديل')); }
+  if (BASE_MODELS.includes(model)) return toast(pick('This name is used by a built-in catalog | هذا الاسم مستخدم لكتالوج أساسي'));
+  const codes = $('#ciCodes').value.toUpperCase().split(/[\s,]+/).filter(x => /^[0-9A-Z]{2}$/.test(x));
+  const rec = {model, desc:d.desc, codes, shared:d.shared, ver:d.ver, body:d.body, rows:d.rows, from:d.from};
+  busy(true);
+  await put('catalogs', rec);
+  const i = d.info;
+  if (i?.vin && !cars.some(c => c.vin === i.vin) && $('#ciCar').getAttribute('aria-checked') === 'true') {
+    const id = `CAR-${String(nextCarNo()).padStart(2, '0')} ${model.split(' ')[0]}`;
+    await put('cars', {id, make:'HYUNDAI', model, vin:i.vin, year:i.year, engine:i.engNo, gearbox:i.transNo, ext:i.ext, int:i.int, marketName:i.country + (i.region ? ', ' + i.region : ''), build:i.build, market:i.region || 'OTHER'});
+    st.car = id;
+  }
+  catDraft = null; busy(false);
+  await loadAll(); renderAll(); closeM('m-catimp'); renderSettings(); toast('✔ ' + model);
+}
+async function catTemplate(){
+  busy(true);
+  try {
+    await lib('vendor/exceljs.min.js');
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('ACCENT 2018');
+    ws.columns = [{header:'Part no.', width:16}, {header:'Part name', width:34}, {header:'Group', width:16}, {header:'Sub-group', width:18}, {header:'Qty', width:6}, {header:'Function', width:30}, {header:'Spec', width:24}];
+    ws.addRows([['25212-2B020', 'Belt - V-ribbed', 'ENGINE', 'Accessory drive', 1, 'Drives alternator, A/C', ''], ['92101-1R000', 'Head lamp assy LH', 'ELECTRICAL', 'Lighting', 1, 'Left headlamp', 'Halogen'], ['58110-1R000', 'Caliper assy - front LH', 'BRAKES', 'Front brake', 1, '', '']]);
+    ws.getRow(1).font = {bold:true};
+    const f = new File([await wb.xlsx.writeBuffer()], 'Yard_Catalog_Template.xlsx', {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    busy(false);
+    if (navigator.canShare?.({files:[f]})) { try { await navigator.share({files:[f]}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    download(f);
+  } catch (e) { busy(false); toast('✘ ' + e.message); }
+}
+function renderCatList(){
+  const used = m => cars.filter(c => c.model === m).length;
+  $('#catList').innerHTML = [...BASE_MODELS.map(m => ({model:m, base:true, n:BASE_CAT.filter(r => r.model === m).length})), ...CATS.map(c => ({model:c.model, n:c.rows.length}))]
+    .map(c => `<div class="it carrow"><div class="grow" style="min-width:0"><div class="n">${esc(c.model)}</div><div class="s">${c.n} ${pick('parts | قطعة')} · ${used(c.model)} ${pick(used(c.model) === 1 ? 'car | سيارة' : 'cars | سيارات')}${c.base ? ' · ' + pick('built-in | أساسي') : ''}</div></div>
+      ${c.base ? '' : `<span class="acts"><button class="delx" data-delcat="${esc(c.model)}" aria-label="${pick('Delete | حذف')}">${ic('trash-2')}</button></span>`}</div>`).join('');
+}
+
 /* ---------- settings ---------- */
 async function renderSettings(){
-  renderSyncBox();
+  renderSyncBox(); renderCatList();
   $$('#sLang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
   $('#sGrade').value = CFG.grade || '';
   [['#sReqGrade', 'reqGrade'], ['#sKeepBox', 'keepBox'], ['#sVibe', 'vibe']].forEach(([s, k]) => $(s).setAttribute('aria-checked', !!CFG[k]));
@@ -1012,6 +1200,19 @@ async function renderSettings(){
   $('#sVer').textContent = 'Yard v' + VERSION;
 }
 function wireSettings(){
+  $('#catImport').onclick = () => { catDraft = null; renderCatDraft(); openM('m-catimp'); };
+  $('#ciPick').onclick = () => $('#ciFile').click();
+  $('#ciFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) catFile(f); };
+  $('#ciTemplate').onclick = catTemplate;
+  $('#ciSave').onclick = saveCatalog;
+  $('#ciCar').onclick = () => $('#ciCar').setAttribute('aria-checked', $('#ciCar').getAttribute('aria-checked') !== 'true');
+  $('#catList').onclick = async e => {
+    const d = e.target.closest('[data-delcat]'); if (!d) return;
+    const m = d.dataset.delcat, n = cars.filter(c => c.model === m).length;
+    if (!d.classList.contains('arm')) { d.classList.add('arm'); d.textContent = pick('Delete? | حذف؟'); setTimeout(() => { d.classList.remove('arm'); d.innerHTML = ic('trash-2'); }, 4000); return; }
+    await del('catalogs', m); await loadAll(); renderAll(); renderCatList();
+    toast(pick('Deleted | تم الحذف') + ' ' + m + (n ? ' · ' + pick(`${n} cars now have no catalog | ${n} سيارات بدون كتالوج`) : ''));
+  };
   $('#syConnect').onclick = syncConnect;
   $('#syNow').onclick = () => SYNC.run(true);
   $('#syOffBtn').onclick = syncDisconnect;
@@ -1028,7 +1229,7 @@ function wireSettings(){
   $('#sWipe').onclick = async () => {
     if (!confirm(pick('Erase ALL cars, parts, photos and shipments from this phone? | مسح كل السيارات والقطع والصور والشحنات من هذا الهاتف؟'))) return;
     if (!confirm(pick('This cannot be undone. Make a backup first. Erase now? | لا يمكن التراجع. هل تريد المسح الآن؟'))) return;
-    for (const s of ['parts', 'cars', 'ships', 'photos', 'meta', 'outbox']) await tx(s, 'readwrite', x => x.clear());
+    for (const s of ['parts', 'cars', 'ships', 'photos', 'meta', 'outbox', 'catalogs']) await tx(s, 'readwrite', x => x.clear());
     localStorage.removeItem('lastCar'); location.reload();
   };
 }
