@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.2.1';
+const VERSION = '3.4.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -58,6 +58,8 @@ function setLang(l){
   if (typeof st !== 'undefined' && $('#gradeTxt')) { setSeg('grade', st.grade); setSeg('coll', st.coll ? '1' : '0'); }
 }
 new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(localizeNode))).observe(document.documentElement, {childList:true, subtree:true});
+const CFG = Object.assign({grade:'', reqGrade:true, keepBox:true, vibe:true, shipPfx:'SHP-'}, (() => { try { return JSON.parse(localStorage.cfg || '{}'); } catch { return {}; } })());
+const saveCfg = () => localStorage.cfg = JSON.stringify(CFG);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const GRADES = {A:'A - Like new | ممتاز', B:'B - Good | جيد', C:'C - Fair | مقبول', D:'D - Damaged | تالف'};
@@ -118,7 +120,10 @@ const carById = id => cars.find(c => c.id === id);
 function lookup(carId, raw){
   const cl = clean(raw);
   if (!cl) return null;
-  const base = cl.slice(0, 5), car = carById(carId), model = car?.model || '';
+  const car = carById(carId), model = car?.model || '';
+  if (car && !MODELS[model]) return {clean:cl, base:cl, model:carLabel(car), row:null, nocat:true, name:'', func:'', group:'', sub:'', qtyCar:null,
+    check:'No catalog for this car – type the part name | لا يوجد كتالوج لهذه السيارة – اكتب اسم القطعة', level:'info'};
+  const base = cl.slice(0, 5);
   const row = CAT_KEY[model + '|' + base], any = CAT_BASE[base];
   const out = {clean:cl, base, model, row:row || null,
     name: row ? row.name : any ? any.name + ' *' : 'Not in catalog',
@@ -151,6 +156,7 @@ const closeM = id => $('#' + id).classList.remove('on');
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'}) : '';
 function carNo(id){ const m = String(id).match(/(\d+)/); return m ? m[1].padStart(2, '0') : '00'; }
+function carLabel(c){ if (MODELS[c.model]) return c.model; return [c.make, c.model !== c.make ? c.model : '', c.year && !String(c.model).includes(c.year) ? c.year : ''].filter(Boolean).join(' '); }
 function carShort(id){ return String(id).replace(/^CAR-\d+\s*/, '') || id; }
 function partStatus(p){
   if (!p.collected) return ['Not taken | لم تؤخذ', 'bad'];
@@ -238,7 +244,7 @@ async function renderCarCard(){
     return `<button class="vcard glass pressable ${k === 1 ? 'sel selected' : ''}" data-car="${esc(x.id)}" aria-pressed="${k === 1}">
       <span class="chk">${ic('check')}</span>
       <div class="vimg ${carOwn[x.id] ? 'own' : ''}" ${bg(u)}></div>
-      <div class="vname">${esc(String(x.model || carShort(x.id)).split(' ')[0])}</div><div class="vno">CAR-${esc(carNo(x.id))}</div></button>`;
+      <div class="vname">${esc(MODELS[x.model] ? String(x.model).split(' ')[0] : (x.model || x.make || carShort(x.id)))}</div><div class="vno">CAR-${esc(carNo(x.id))}</div></button>`;
   }).join('');
   $('#carPrev').disabled = $('#carNext').disabled = cars.length < 2;
   const el = $('#carCard');
@@ -247,7 +253,7 @@ async function renderCarCard(){
     const n = parts.filter(p => p.carId === c.id && p.collected).reduce((a, p) => a + p.qty, 0);
     el.innerHTML = `<span class="icontile">${ic('info')}</span><span class="sepv"></span>
       <span class="grow" style="min-width:0"><b><bdi>${esc(c.id)}</bdi></b>
-      <span class="vmeta"><bdi>${esc(c.model)}</bdi></span>${c.vin ? `<span class="vmeta vin"><bdi>${esc(c.vin)}</bdi></span>` : ''}</span>
+      <span class="vmeta"><bdi>${esc(carLabel(c))}</bdi></span>${c.vin ? `<span class="vmeta vin"><bdi>${esc(c.vin)}</bdi></span>` : ''}</span>
       <span class="vcount"><b>${n}</b><small>${pick('Parts | قطع')}</small></span>`;
   }
   if (pending.length) { for (const x of pending) await resolveCarImg(x); renderCarCard(); }
@@ -274,10 +280,15 @@ function renderPD(){
       qty: r.qtyCar ? (got ? `${r.qtyCar} · logged ${got} | ${r.qtyCar} · مسجلة ${got}` : String(r.qtyCar)) : '',
       spec: r.row?.spec || '', pattern: r.row && codes[0] ? `${r.base}-${codes[0]}xxx` : '', source: r.row?.source || ''});
   }
+  const panel = $('#pd').closest('.panel');
+  panel.classList.toggle('nocat', !!r?.nocat || (!r && st.car && !MODELS[carById(st.car)?.model]));
+  $('#pnameWrap').classList.toggle('hide', !(r && !r.row));
   $('#pd').innerHTML = PD_ROWS.map(([i, en, ar, k]) => `<div class="mcell ${v[k] ? 'has' : ''}"><span class="icontile">${ic(i)}</span><span class="stk">${LANG === 'ar' ? ar : en}</span><span class="mv ${v[k] ? '' : 'none'}">${esc(v[k] || '—')}</span></div>`).join('');
   if (!r) { $('#fit').innerHTML = ''; return; }
   const dup = parts.filter(p => p.carId === st.car && p.clean === r.clean && p.tag !== st.edit).length;
   const icn = {ok:'shield-check', warn:'triangle-alert', bad:'circle-x'}[r.level];
+  if (r.nocat) { $('#fit').innerHTML = `<div class="fit info">${ic('info')}<span>${esc(pick(r.check))}</span></div>` +
+    (dup ? `<div class="fit warn">${ic('triangle-alert')}<span>Already logged ×${dup} | مسجلة مسبقاً</span></div>` : ''); return; }
   $('#fit').innerHTML = `<div class="fit ${r.level}">${ic(icn)}<span>${esc(fitText(r.check))}</span></div>` +
     (dup ? `<div class="fit warn">${ic('triangle-alert')}<span>Already logged ×${dup} | مسجلة مسبقاً</span></div>` : '');
 }
@@ -307,14 +318,14 @@ async function setPhoto(blob){
 function resetForm(){
   st.edit = null; st.grade = null; st.coll = true; st.photoChanged = false;
   document.body.classList.remove('editing');
-  $('#pn').value = ''; $('#qty').value = 1; $('#notes').value = ''; $('#box').value = '';
-  setSeg('grade', ''); setSeg('coll', '1'); setPhoto(null); renderPD();
+  $('#pn').value = ''; $('#pname').value = ''; $('#qty').value = 1; $('#notes').value = ''; $('#box').value = '';
+  st.grade = CFG.grade || null; setSeg('grade', CFG.grade || ''); setSeg('coll', '1'); setPhoto(null); renderPD();
 }
 async function startEdit(tag){
   const p = parts.find(x => x.tag === tag); if (!p) return;
   st.edit = tag; st.car = p.carId; st.grade = p.grade; st.coll = p.collected; st.photoChanged = false;
   renderCarCard();
-  $('#pn').value = p.pn; $('#qty').value = p.qty; $('#box').value = p.box || ''; $('#notes').value = p.notes || '';
+  $('#pn').value = p.pn; $('#pname').value = p.name || ''; $('#qty').value = p.qty; $('#box').value = p.box || ''; $('#notes').value = p.notes || '';
   setSeg('grade', p.grade || ''); setSeg('coll', p.collected ? '1' : '0');
   await setPhoto(await get('photos', tag) || null);
   $('#editTag').textContent = tag; document.body.classList.add('editing');
@@ -337,13 +348,15 @@ async function doSave(){
   const r = lookup(st.car, $('#pn').value);
   if (!st.car) return toast('Select car | اختر السيارة');
   if (!r) { $('#pn').focus(); return toast('Part number | رقم القطعة'); }
-  if (st.coll && !st.grade) return toast('Condition | الحالة');
+  if (st.coll && !st.grade && CFG.reqGrade) return toast('Condition | الحالة');
+  const typed = $('#pname').value.trim();
+  if (r.nocat && !typed) { $('#pname').focus(); return toast('Part name | اسم القطعة'); }
   const now = new Date().toISOString();
   let p;
   if (st.edit) p = parts.find(x => x.tag === st.edit);
   else { const t = await nextTag(st.car); p = {tag:t.tag, seq:t.seq, carId:st.car, created:now, shipment:null, received:null, wsNote:''}; }
-  Object.assign(p, {pn:$('#pn').value.trim().toUpperCase(), clean:r.clean, base:r.base, model:r.model, name:r.name, func:r.func, group:r.group,
-    check:r.check, grade:st.grade || '', collected:!!st.coll, qty:Math.max(1, parseInt($('#qty').value) || 1),
+  Object.assign(p, {pn:$('#pn').value.trim().toUpperCase(), clean:r.clean, base:r.base, model:r.model, name:(!r.row && typed) ? typed : (r.name || typed || r.clean), func:r.func, group:r.group,
+    check:r.nocat ? 'No catalog | بدون كتالوج' : r.check, grade:st.grade || '', collected:!!st.coll, qty:Math.max(1, parseInt($('#qty').value) || 1),
     box:$('#box').value.trim(), notes:$('#notes').value.trim(), updated:now});
   if (st.photoChanged || !st.edit) {
     if (st.photo) await put('photos', st.photo, p.tag); else await del('photos', p.tag);
@@ -356,7 +369,7 @@ async function doSave(){
   if (wasEdit) { toast('✔ ' + p.tag); resetForm(); show('parts'); }
   else {
     $('#savedTag').textContent = p.tag; $('#savedName').textContent = p.name;
-    openM('m-saved');
+    openM('m-saved'); if (CFG.vibe) navigator.vibrate?.(60);
   }
   renderCarSub(); renderBadges();
 }
@@ -420,6 +433,7 @@ function renderParts(){
   } else {
     const c = carById(st.pCar);
     const rows = CAT.filter(x => x.model === c?.model);
+    if (c && !MODELS[c.model]) { $('#pSummary').innerHTML = `<div class="empty">${pick('No catalog for this car | لا يوجد كتالوج لهذه السيارة')}</div>`; $('#pList').innerHTML = ''; return; }
     const got = {}; parts.filter(p => p.carId === c?.id && p.collected).forEach(p => got[p.base] = (got[p.base] || 0) + p.qty);
     const done = rows.filter(x => (got[x.base] || 0) >= x.qty).length, part = rows.filter(x => got[x.base] && got[x.base] < x.qty).length;
     $('#pSummary').innerHTML = `<div class="stats">
@@ -455,9 +469,9 @@ async function renderReports(){
     const pct = cat.length ? Math.round(done / cat.length * 100) : 0;
     const cs = f => parts.filter(p => p.carId === c.id && f(p)).reduce((a, p) => a + p.qty, 0);
     return `<div class="glass panel"><div class="rep"><div class="rimg" ${bg(carPhotoURL[c.id])}></div>
-      <div class="grow" style="min-width:0"><b class="ltr">${esc(c.id)}</b><small class="ltr">${esc(c.model)}${c.vin ? ' · ' + esc(c.vin) : ''}</small></div>
+      <div class="grow" style="min-width:0"><b class="ltr">${esc(c.id)}</b><small class="ltr">${esc(carLabel(c))}${c.vin ? ' · ' + esc(c.vin) : ''}</small></div>
       <span class="st">${pct}%</span></div>
-      <div class="s" style="color:var(--text2);font-size:12.5px">${done} / ${cat.length} catalog lines complete | ${done} / ${cat.length} بند مكتمل</div>
+      <div class="s" style="color:var(--text2);font-size:12.5px">${cat.length ? `${done} / ${cat.length} catalog lines complete | ${done} / ${cat.length} بند مكتمل` : 'No catalog – logged parts only | بدون كتالوج – القطع المسجلة فقط'}</div>
       <div class="prog"><i style="width:${pct}%"></i></div>
       <div class="kv"><div><b>${cs(p => p.collected && !p.shipment)}</b><span>In yard | في الساحة</span></div><div><b>${cs(p => p.collected && p.shipment && !p.received)}</b><span>Shipped | مشحونة</span></div>
       <div><b>${cs(p => p.received === 'yes')}</b><span>Received | استلمت</span></div><div><b>${cs(p => !p.collected || p.received === 'missing' || p.received === 'damaged')}</b><span>Not taken / missing | ناقصة</span></div></div></div>`;
@@ -473,7 +487,7 @@ function renderBadges(){
 }
 function nextShipNo(){
   const n = Math.max(0, ...ships.map(s => parseInt(String(s.id).replace(/\D/g, '')) || 0)) + 1;
-  return 'SHP-' + String(n).padStart(3, '0');
+  return (CFG.shipPfx || 'SHP-') + String(n).padStart(3, '0');
 }
 function renderShip(){
   const ready = readyParts();
@@ -766,18 +780,62 @@ async function restore(file){
 }
 
 /* ---------- cars ---------- */
+const MAKES = ['HYUNDAI','KIA','GENESIS','TOYOTA','LEXUS','NISSAN','INFINITI','MITSUBISHI','HONDA','MAZDA','SUZUKI','ISUZU','SUBARU','FORD','CHEVROLET','GMC','CADILLAC','DODGE','JEEP','CHRYSLER','RAM','MERCEDES-BENZ','BMW','AUDI','VOLKSWAGEN','PORSCHE','LAND ROVER','RANGE ROVER','VOLVO','PEUGEOT','RENAULT','MG','CHERY','GEELY','HAVAL','CHANGAN','JETOUR'];
+function nextCarNo(){ return Math.max(0, ...cars.map(c => parseInt(carNo(c.id)))) + 1; }
+function carHint(){
+  const mk = $('#ncMake').value.trim().toUpperCase(), md = $('#ncModel').value.trim().toUpperCase();
+  const word = (MODELS[md] ? md.split(' ')[0] : (md || mk || 'CAR')).slice(0, 18);
+  $('#ncId').placeholder = `CAR-${String(nextCarNo()).padStart(2, '0')} ${word}`.trim();
+  $('#ncHint').textContent = !md ? '' : MODELS[md] ? pick('✓ Catalog available – part checks on | ✓ الكتالوج متوفر – فحص القطع مفعل') : pick('No catalog – you type part names | بدون كتالوج – تكتب أسماء القطع');
+}
 function renderCars(){
-  $('#carList').innerHTML = cars.map(c => `<div class="it"><div class="grow"><div class="n">${esc(c.id)}</div><div class="s">${esc(c.model)} • ${esc(c.vin || '')} • ${esc(c.market || '')}</div></div><span class="st">${parts.filter(p => p.carId === c.id).length}</span></div>`).join('');
-  $('#ncModel').innerHTML = Object.keys(MODELS).map(m => `<option>${esc(m)}</option>`).join('');
-  const n = Math.max(0, ...cars.map(c => parseInt(carNo(c.id)))) + 1;
-  $('#ncId').placeholder = `CAR-${String(n).padStart(2, '0')} ${($('#ncModel').value || '').split(' ')[0]}`;
+  $('#carList').innerHTML = cars.map(c => `<div class="it"><div class="grow" style="min-width:0"><div class="n">${esc(c.id)}</div><div class="s">${esc(carLabel(c))}${c.vin ? ' • ' + esc(c.vin) : ''}${c.market ? ' • ' + esc(c.market) : ''}</div></div><span class="st">${parts.filter(p => p.carId === c.id).length}</span></div>`).join('');
+  $('#makesList').innerHTML = MAKES.map(m => `<option value="${m}">`).join('');
+  $('#modelsList').innerHTML = Object.keys(MODELS).map(m => `<option value="${esc(m)}">`).join('');
+  carHint();
 }
 async function addCar(){
+  const make = $('#ncMake').value.trim().toUpperCase(), model = $('#ncModel').value.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!model && !make) { $('#ncModel').focus(); return toast('Model | الموديل'); }
+  carHint();
   const id = ($('#ncId').value.trim() || $('#ncId').placeholder).toUpperCase();
   if (carById(id)) return toast('✘ ' + id);
-  await put('cars', {id, model:$('#ncModel').value, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim()});
-  ['#ncId', '#ncVin', '#ncYear', '#ncColor'].forEach(s => $(s).value = '');
+  const isCat = !!MODELS[model];
+  await put('cars', {id, make:make || (isCat ? 'HYUNDAI' : ''), model:model || make, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim()});
+  ['#ncMake', '#ncModel', '#ncId', '#ncVin', '#ncYear', '#ncColor'].forEach(s => $(s).value = '');
   await loadAll(); st.car = id; renderAll(); closeM('m-cars'); toast('✔ ' + id);
+}
+
+/* ---------- settings ---------- */
+async function renderSettings(){
+  $$('#sLang button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
+  $('#sGrade').value = CFG.grade || '';
+  [['#sReqGrade', 'reqGrade'], ['#sKeepBox', 'keepBox'], ['#sVibe', 'vibe']].forEach(([s, k]) => $(s).setAttribute('aria-checked', !!CFG[k]));
+  $('#sShipPfx').value = CFG.shipPfx;
+  const photos = await tx('photos', 'readonly', s => s.count());
+  $('#sStats').innerHTML = `<div class="stat"><b>${cars.length}</b><span>${pick('Cars | سيارات')}</span></div><div class="stat"><b>${parts.length}</b><span>${pick('Parts | قطع')}</span></div><div class="stat"><b>${photos}</b><span>${pick('Photos | صور')}</span></div>`;
+  const lb = await get('meta', 'lastBackup');
+  let line = pick('Last backup | آخر نسخة') + ': ' + (lb ? new Date(lb).toLocaleDateString(LANG === 'ar' ? 'ar' : 'en-GB') : '—');
+  try { const e = await navigator.storage?.estimate?.(); if (e?.usage != null) line += ' · ' + (e.usage / 1048576).toFixed(1) + ' MB'; } catch {}
+  try { if (await navigator.storage?.persisted?.()) line += ' · ' + pick('Protected | محمية'); } catch {}
+  $('#sStore').textContent = line;
+  $('#sVer').textContent = 'Yard v' + VERSION;
+}
+function wireSettings(){
+  $('#mSettings').onclick = () => { closeM('m-menu'); renderSettings(); openM('m-settings'); };
+  $('#sLang').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { setLang(b.dataset.v); renderSettings(); } };
+  $('#sGrade').onchange = e => { CFG.grade = e.target.value; saveCfg(); if (!st.edit && !$('#pn').value) { st.grade = CFG.grade || null; setSeg('grade', CFG.grade); } };
+  [['#sReqGrade', 'reqGrade'], ['#sKeepBox', 'keepBox'], ['#sVibe', 'vibe']].forEach(([s, k]) => $(s).onclick = () => { CFG[k] = !CFG[k]; saveCfg(); renderSettings(); });
+  $('#sShipPfx').onchange = e => { CFG.shipPfx = e.target.value.trim().toUpperCase() || 'SHP-'; saveCfg(); $('#shipNo').value = nextShipNo(); renderSettings(); };
+  $('#sBackup').onclick = async () => { await backup(); renderSettings(); };
+  $('#sPersist').onclick = async () => { const ok = await navigator.storage?.persist?.(); toast(ok ? '✔ Protected | محمية' : 'Add Yard to Home Screen to protect data | أضف التطبيق للشاشة الرئيسية لحماية البيانات'); renderSettings(); };
+  $('#sUpdate').onclick = async () => { busy(true); try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); for (const k of await caches.keys()) await caches.delete(k); } catch {} location.reload(); };
+  $('#sWipe').onclick = async () => {
+    if (!confirm(pick('Erase ALL cars, parts, photos and shipments from this phone? | مسح كل السيارات والقطع والصور والشحنات من هذا الهاتف؟'))) return;
+    if (!confirm(pick('This cannot be undone. Make a backup first. Erase now? | لا يمكن التراجع. هل تريد المسح الآن؟'))) return;
+    for (const s of ['parts', 'cars', 'ships', 'photos', 'meta']) await tx(s, 'readwrite', x => x.clear());
+    localStorage.removeItem('lastCar'); location.reload();
+  };
 }
 
 /* ---------- navigation ---------- */
@@ -812,7 +870,7 @@ function wire(){
   $('#photoIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; busy(true); try { await setPhoto(await shrink(f)); st.photoChanged = true; } catch { toast('✘ photo'); } busy(false); };
   $('#photoX').onclick = e => { e.preventDefault(); setPhoto(null); st.photoChanged = true; };
   $('#saveBtn').onclick = save;
-  $('#nextBtn').onclick = () => { closeM('m-saved'); const box = $('#box').value; resetForm(); $('#box').value = box; $('#pn').focus(); };
+  $('#nextBtn').onclick = () => { closeM('m-saved'); const box = $('#box').value; resetForm(); if (CFG.keepBox) $('#box').value = box; $('#pn').focus(); };
   $('#cancelEdit').onclick = () => { resetForm(); show('parts'); };
   $('#delBtn').onclick = async () => {
     const p = parts.find(x => x.tag === st.edit); if (!p) return;
@@ -860,7 +918,8 @@ function wire(){
 
   $('#menuBtn').onclick = () => openM('m-menu');
   $('#mCars').onclick = () => { closeM('m-menu'); renderCars(); openM('m-cars'); };
-  $('#ncModel').onchange = renderCars;
+  $('#ncModel').oninput = $('#ncMake').oninput = carHint;
+  wireSettings();
   $('#ncSave').onclick = addCar;
   $('#mBackup').onclick = () => { closeM('m-menu'); backup(); };
   $('#mRestore').onclick = () => $('#restoreIn').click();

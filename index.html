@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2b3a4d">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#081A33">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,11 +18,14 @@
   color-scheme:dark;
   --bg0:#1b2533; --bg1:#334256; --bg2:#5b6b80;
   --text:#ffffff; --text2:#dfe6ee; --muted:#aab6c4; --faint:#7d8a99;
-  --blue:#2f7cf6; --blue-hi:#5aa0ff; --blue-lo:#1450c4; --blue-glow:rgba(64,140,255,.55);
+  --blue:#2563EB; --blue-hi:#00C8F4; --blue-lo:#2563EB; --blue-glow:rgba(64,140,255,.55);
   --ok:#43d17a; --warn:#ffc35a; --bad:#ff6b61;
-  --g-fill:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.04));
-  --g-line:rgba(255,255,255,.22); --g-line2:rgba(255,255,255,.14);
-  --g-shadow:inset 0 1px 1px rgba(255,255,255,.40),inset 0 -1px 2px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.25);
+  --yard-navy:#081A33; --yard-cyan:#00C8F4; --yard-blue:#2563EB; --yard-violet:#7845F5;
+  --yard-gradient:linear-gradient(145deg,#00C8F4,#2563EB,#7845F5);
+  --brand-shadow:inset 0 1px 4px rgba(255,255,255,.4),0 4px 16px rgba(37,99,235,.25);
+  --g-fill:linear-gradient(145deg,rgba(180,215,255,.22),rgba(90,130,190,.08) 55%,rgba(120,95,220,.12));
+  --g-line:rgba(200,225,255,.35); --g-line2:rgba(255,255,255,.14);
+  --g-shadow:inset 0 1px 2px rgba(255,255,255,.5),inset 0 -2px 8px rgba(90,160,255,.15),0 8px 24px rgba(0,0,0,.25);
   --well:rgba(20,30,44,.35);
   --r-xl:30px; --r-lg:24px; --r-md:18px; --r-sm:14px;
   --m:14px; --gap:12px;
@@ -31,14 +34,17 @@
   --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg0)}
+html{background:#081A33;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:hidden;overscroll-behavior-x:none;touch-action:manipulation}
+main,header{max-width:100vw}
 body{margin:0;min-height:100dvh;color:var(--text);font:500 15px/1.35 var(--font);-webkit-font-smoothing:antialiased;
   background:
     linear-gradient(115deg,transparent 0 38%,rgba(255,255,255,.07) 38.2% 39%,transparent 39.2% 100%),
     linear-gradient(125deg,transparent 0 62%,rgba(255,255,255,.05) 62.3% 64%,transparent 64.3% 100%),
-    radial-gradient(120% 60% at 0% 0%,#66778c 0%,transparent 60%),
-    radial-gradient(90% 50% at 100% 100%,#4a5a70 0%,transparent 70%),
-    linear-gradient(180deg,#3e4d62 0%,#2c394b 45%,#202b3a 100%);
+    radial-gradient(110% 55% at 0% 0%,rgba(0,200,244,.28) 0%,transparent 60%),
+    radial-gradient(90% 50% at 100% 100%,rgba(120,69,245,.30) 0%,transparent 70%),
+    radial-gradient(80% 40% at 100% 30%,rgba(37,99,235,.22) 0%,transparent 70%),
+    linear-gradient(180deg,#13305a 0%,#0c2245 45%,#081A33 100%);
   background-attachment:fixed}
 [dir=rtl] body{font-family:var(--font-ar)}
 .ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -52,12 +58,13 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 /* ================= glass primitives ================= */
 /* AHMED liquid-glass component */
 .glass,.liquid-glass{position:relative;isolation:isolate;border:1px solid var(--g-line);background:var(--g-fill);box-shadow:var(--g-shadow);
-  -webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+  -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%)}
 .liquid-glass{border-radius:24px}
 .glass::before,.liquid-glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
-  background:linear-gradient(125deg,rgba(255,255,255,.16),transparent 40%,transparent 75%,rgba(255,255,255,.06))}
-.glass.selected,.liquid-glass.selected,.vcard.sel{border-color:#D9B77C;
-  box-shadow:inset 0 1px 3px rgba(255,230,180,.45),0 0 14px rgba(217,183,124,.22),0 8px 20px rgba(0,0,0,.30)}
+  background:linear-gradient(125deg,rgba(255,255,255,.14),transparent 40%,transparent 70%,rgba(120,69,245,.08))}
+.brand-icon,.active-tab{background:var(--yard-gradient);border:1px solid rgba(180,230,255,.6);box-shadow:var(--brand-shadow)}
+.vehicle-card.selected,.glass.selected,.vcard.sel{background:linear-gradient(#123456cc,#352070aa) padding-box,var(--yard-gradient) border-box;
+  border:2px solid transparent;box-shadow:0 0 14px rgba(0,200,244,.35),0 6px 20px rgba(120,69,245,.25)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:#3a4a5e}}
 .panel{border-radius:var(--r-xl);padding:16px;margin-bottom:var(--gap)}
 .pill{border-radius:var(--r-md)}
@@ -68,7 +75,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .icontile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--text);
   background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.06));border:1px solid var(--g-line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
 .icontile .ic{width:21px;height:21px}
-.icontile.blue{background:linear-gradient(160deg,var(--blue-hi),var(--blue-lo));border-color:rgba(160,200,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px rgba(30,100,240,.35)}
+.icontile.blue{background:var(--yard-gradient);border-color:rgba(180,230,255,.6);box-shadow:var(--brand-shadow)}
 /* bilingual label stacks (filled by script) */
 .stk{display:flex;flex-direction:column;min-width:0;line-height:1.2}
 .stk .l1{font-weight:500;color:var(--text)}
@@ -76,7 +83,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .dual{display:inline-flex;align-items:center;gap:12px}
 .dual .l2{display:none}.dual .l2:before{content:"";display:inline-block;width:1.5px;height:1em;background:currentColor;opacity:.6;margin-inline-end:12px;vertical-align:-2px}
 
-input,select{width:100%;min-height:48px;font:inherit;color:var(--text);padding:10px 14px;border:1px solid var(--g-line2);border-radius:var(--r-md);background:var(--well)}
+input,select,textarea{width:100%;min-height:48px;font:inherit;font-size:16px!important;color:var(--text);padding:10px 14px;border:1px solid var(--g-line2);border-radius:var(--r-md);background:var(--well)}
 input::placeholder{color:var(--muted);opacity:1}
 input:focus,select:focus{outline:none;border-color:rgba(120,170,255,.8);box-shadow:0 0 0 3px rgba(64,140,255,.2)}
 select option{background:#2a3748;color:#fff}
@@ -86,9 +93,9 @@ select option{background:#2a3748;color:#fff}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:13px}
 .btn.sm .ic{width:16px;height:16px}
 .btn.danger{color:#ffd3cf;border-color:rgba(255,107,97,.55);background:rgba(255,107,97,.18)}
-.btn.pri,.bluebtn{color:#fff;border:1px solid rgba(170,205,255,.75);
-  background:radial-gradient(120% 140% at 50% -20%,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 45%),linear-gradient(180deg,#3d8bff 0%,#1d62e0 55%,#1650c7 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 6px rgba(10,40,120,.35),0 0 0 3px rgba(80,150,255,.18),0 10px 26px rgba(30,100,240,.45)}
+.btn.pri,.bluebtn{color:#fff;border:1px solid rgba(180,230,255,.6);
+  background:radial-gradient(120% 140% at 50% -20%,rgba(255,255,255,.30) 0%,rgba(255,255,255,0) 45%),var(--yard-gradient);
+  box-shadow:inset 0 1px 4px rgba(255,255,255,.4),0 4px 16px rgba(37,99,235,.25),0 10px 26px rgba(120,69,245,.25)}
 .btn.big{width:100%;min-height:56px;font-size:17px;font-weight:600}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 
@@ -114,13 +121,12 @@ main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area
 .vcard .vimg{height:62px;background:center/contain no-repeat;margin:2px 2px 6px}
 .vcard .vimg.own{background-size:cover;border-radius:12px}
 .vcard .vname{font-weight:600;font-size:13px;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
-.vcard.sel{padding:12px 8px 12px;border:1.5px solid #D9B77C;
-  background:radial-gradient(100% 80% at 50% 0%,rgba(255,226,170,.16),rgba(255,255,255,.04) 70%),var(--g-fill)}
+.vcard.sel{padding:12px 8px 12px}
 .vcard.sel .vimg{height:84px}
 .vcard.sel .vname{font-size:14px}
 .vcard .vno{font-size:11px;color:var(--text2);margin-top:1px;direction:ltr}
 .vcard .chk{position:absolute;top:-8px;inset-inline-end:-6px;width:30px;height:30px;border-radius:50%;display:none;place-items:center;color:#fff;
-  color:#2a1f0c;background:linear-gradient(180deg,#F1D9A6,#C99D58);border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(217,183,124,.45)}
+  color:#fff;background:var(--yard-gradient);border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(0,200,244,.45)}
 .vcard .chk .ic{width:16px;height:16px;stroke-width:2.6}
 .vcard.sel .chk{display:grid}
 
@@ -181,7 +187,7 @@ main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area
 .ctrl select{position:absolute;inset:0;opacity:0;min-height:0;cursor:pointer}
 .switch{width:56px;height:34px;border-radius:999px;position:relative;flex:none;border:1px solid var(--g-line2);background:rgba(255,255,255,.18);transition:background .25s}
 .switch:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:inset-inline-start .25s}
-.switch[aria-checked=true]{background:linear-gradient(180deg,#4b95ff,#1d62e0);border-color:rgba(170,205,255,.8);box-shadow:0 0 14px rgba(64,140,255,.45)}
+.switch[aria-checked=true]{background:var(--yard-gradient);border-color:rgba(180,230,255,.6);box-shadow:0 0 14px rgba(0,200,244,.35)}
 .switch[aria-checked=true]:after{inset-inline-start:25px}
 .stepper{display:flex;align-items:center;justify-content:space-between;min-height:56px;border-radius:20px;padding:0 4px}
 .stepper button{width:44px;height:48px;font-size:24px;font-weight:500;color:#fff}
@@ -193,9 +199,14 @@ main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area
 .photo img{width:48px;height:48px;border-radius:12px;object-fit:cover;flex:none}
 .photox{position:absolute;top:50%;transform:translateY(-50%);inset-inline-end:10px;width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid var(--g-line);color:#fff;display:grid;place-items:center}
 .photox .ic{width:16px;height:16px}
+.pname{position:relative;margin-top:10px}
+.pname>.ic{position:absolute;z-index:2;inset-inline-start:16px;top:50%;transform:translateY(-50%);width:22px;height:22px}
+.pname input{min-height:56px;border-radius:20px;padding-inline-start:48px;border:1px solid var(--g-line);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03))}
+.fit.info{color:#d6e6ff;border-color:rgba(120,170,255,.5);background:rgba(64,140,255,.14)}
+.nocat .mgrid{display:none}
 .notes{position:relative}
 .notes>.ic{position:absolute;z-index:2;inset-inline-start:16px;top:50%;transform:translateY(-50%);width:24px;height:24px}
-.notes input{min-height:66px;border-radius:22px;padding-inline-start:48px;font-size:14px;border:1px solid var(--g-line);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03))}
+.notes input{min-height:66px;border-radius:22px;padding-inline-start:48px;border:1px solid var(--g-line);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03))}
 .savewrap{padding:16px 8px 4px}
 
 /* ================= lists / dashboard ================= */
@@ -221,16 +232,16 @@ main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area
   border:1px solid var(--g-line);background:var(--g-fill);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
 .chips button i{width:46px;height:30px;background:center/contain no-repeat;display:block}
 .chips button.all{padding:4px 16px}
-.chips button.on{border-color:rgba(170,205,255,.85);background:linear-gradient(180deg,#3d8bff,#1650c7);box-shadow:0 0 16px rgba(64,140,255,.4)}
+.chips button.on{border-color:rgba(180,230,255,.6);background:var(--yard-gradient);box-shadow:var(--brand-shadow)}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;border:1px solid var(--g-line2);background:var(--well)}
 .seg button{min-height:42px;border-radius:999px;font-weight:600;font-size:14px;color:var(--text2)}
-.seg button.on{color:#fff;background:linear-gradient(180deg,#3d8bff,#1650c7);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 12px rgba(30,100,240,.35)}
+.seg button.on{color:#fff;background:var(--yard-gradient);box-shadow:var(--brand-shadow)}
 .sfield{position:relative;margin-top:10px}
 .sfield>.ic{position:absolute;inset-inline-start:15px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--text2)}
 .sfield input{padding-inline-start:46px;border-radius:999px}
 .grp{font-size:11.5px;font-weight:700;color:#9cc6ff;letter-spacing:.8px;margin:16px 0 4px;text-transform:uppercase}
 .prog{height:7px;background:rgba(255,255,255,.12);border-radius:7px;overflow:hidden;margin-top:12px}
-.prog i{display:block;height:100%;background:linear-gradient(90deg,#1d62e0,#5aa0ff)}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,#00C8F4,#2563EB,#7845F5)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat{padding:12px 6px;text-align:center;border-radius:18px;border:1px solid var(--g-line2);background:rgba(255,255,255,.07)}
 .stat b{display:block;font-size:22px;font-weight:600}
@@ -252,23 +263,21 @@ main{position:relative;z-index:1;padding:6px var(--m) calc(118px + env(safe-area
 /* ================= floating dock ================= */
 nav{position:fixed;z-index:30;left:50%;transform:translateX(-50%);width:min(calc(100% - 2*var(--m)),560px);bottom:calc(10px + env(safe-area-inset-bottom));
   display:flex;align-items:stretch;padding:7px;border-radius:34px}
-nav.glass{position:fixed;background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.06)),rgba(38,50,66,.88)}
+nav.glass{position:fixed;background:linear-gradient(145deg,rgba(180,215,255,.20),rgba(90,130,190,.08) 55%,rgba(120,95,220,.14)),rgba(10,28,58,.86)}
 nav button{flex:1;min-height:64px;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;color:#fff;font-size:13px;transition:background .25s}
 nav button+button:before{content:"";position:absolute;inset-inline-start:-1px;top:18%;bottom:18%;width:1px;background:rgba(255,255,255,.18)}
 nav button[aria-current=page]:before,nav button[aria-current=page]+button:before{display:none}
 nav button .ic{width:26px;height:26px}
 nav button .stk{align-items:center;font-size:13px}
 nav button .stk .l1{font-weight:500}
-nav button[aria-current=page]{border:1px solid rgba(170,205,255,.8);
-  background:radial-gradient(120% 120% at 50% -10%,rgba(255,255,255,.4),rgba(255,255,255,0) 50%),linear-gradient(180deg,#3d8bff,#1650c7);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 20px rgba(64,140,255,.5)}
+nav button[aria-current=page]{border:1px solid rgba(180,230,255,.6);background:var(--yard-gradient);box-shadow:var(--brand-shadow),0 0 18px rgba(0,200,244,.25)}
 .ncnt{position:absolute;top:6px;left:calc(50% + 8px);background:#ff453a;color:#fff;border-radius:10px;padding:0 6px;font-size:11px;line-height:17px;font-weight:700}
 
 /* ================= sheets ================= */
 .modal{position:fixed;inset:0;z-index:50;background:rgba(10,16,26,.55);display:none;align-items:flex-end;justify-content:center;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .modal.on{display:flex}
 .sheet{width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:30px 30px 0 0;border-bottom:0;padding:18px var(--m) calc(20px + env(safe-area-inset-bottom));
-  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(44,58,76,.92)}
+  background:linear-gradient(145deg,rgba(180,215,255,.16),rgba(90,130,190,.06) 55%,rgba(120,95,220,.12)),rgba(12,32,64,.94)}
 .sheet h2{margin:2px 0 14px;font-size:18px;font-weight:650;display:flex;align-items:center;gap:10px}
 .sheet h2 .x{margin-inline-start:auto;width:38px;height:38px;border-radius:50%}
 .tagbig{font:700 46px/1.1 var(--mono);text-align:center;border-radius:24px;padding:18px 8px;margin:6px 0 12px;letter-spacing:2px;direction:ltr;
@@ -280,6 +289,11 @@ nav button[aria-current=page]{border:1px solid rgba(170,205,255,.8);
 .cimg{width:96px;height:56px;background:center/contain no-repeat;flex:none}
 .cimg.own{background-size:cover;border-radius:10px}
 .fields{display:grid;gap:10px}
+.set{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 0;border-top:1px solid rgba(255,255,255,.1)}
+.grp+.set{border-top:0}
+.set .stk{flex:1;font-size:14.5px}
+.set select{width:auto;min-width:90px;min-height:40px}
+.seg.mini{grid-template-columns:auto auto}.seg.mini button{min-height:34px;padding:0 12px;font-size:13px}
 .credit{font-size:11px;color:var(--text2);opacity:.6;text-align:center;margin-top:12px}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,40,54,.95);border:1px solid var(--g-line);color:#fff;padding:11px 18px;border-radius:24px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
 .toast.on{opacity:1}
@@ -328,6 +342,7 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   <div class="glass panel">
     <div class="pdtitle"><i data-ic="clipboard"></i><span class="dual">Part Data | بيانات القطعة</span></div>
     <div class="mgrid" id="pd"></div>
+    <div class="pname hide" id="pnameWrap"><i data-ic="tag"></i><input id="pname" placeholder="Part name | اسم القطعة" autocomplete="off"></div>
     <div id="fit"></div>
 
     <div class="g2">
@@ -444,6 +459,7 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
 <div class="modal" id="m-menu"><div class="sheet glass menu">
   <h2>Menu | القائمة<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
   <button class="mi2" id="mCars"><i data-ic="car-front"></i>Cars | السيارات</button>
+  <button class="mi2" id="mSettings"><i data-ic="gear"></i>Settings | الإعدادات</button>
   <button class="mi2" id="mBackup"><i data-ic="database"></i>Backup | نسخة احتياطية</button>
   <button class="mi2" id="mRestore"><i data-ic="undo-2"></i>Restore | استعادة</button>
   <button class="mi2" id="mImport"><i data-ic="list-check"></i>Workshop file | ملف الورشة</button>
@@ -457,13 +473,39 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   <div class="list" id="carList"></div>
   <div class="grp">+ New car | سيارة جديدة</div>
   <div class="fields">
-    <input id="ncId" placeholder="Car ID  (CAR-05 TUCSON)">
-    <select id="ncModel"></select>
-    <input id="ncVin" placeholder="VIN" autocapitalize="characters" class="ltr">
-    <div class="row"><input id="ncYear" placeholder="Year | السنة" inputmode="numeric"><select id="ncMarket"><option>MES</option><option>GEN</option><option>GCC</option><option>US</option><option>EUR</option><option>OTHER</option></select></div>
-    <input id="ncColor" placeholder="Colour | اللون">
+    <div class="row"><input id="ncMake" list="makesList" placeholder="Make | الشركة" autocapitalize="characters" autocomplete="off"><input id="ncModel" list="modelsList" placeholder="Model | الموديل" autocapitalize="characters" autocomplete="off"></div>
+    <datalist id="makesList"></datalist><datalist id="modelsList"></datalist>
+    <div class="row"><input id="ncYear" placeholder="Year | السنة" inputmode="numeric"><select id="ncMarket"><option>GCC</option><option>US</option><option>MES</option><option>GEN</option><option>EUR</option><option>JPN</option><option>KOR</option><option>OTHER</option></select></div>
+    <input id="ncVin" placeholder="VIN" autocapitalize="characters" class="ltr" autocomplete="off">
+    <input id="ncColor" placeholder="Colour | اللون" autocomplete="off">
+    <input id="ncId" placeholder="Car ID" autocapitalize="characters" autocomplete="off">
+    <div class="s" id="ncHint" style="color:var(--text2);font-size:12.5px"></div>
     <button class="btn pri big" id="ncSave"><i data-ic="plus"></i>Add car | إضافة</button>
   </div>
+</div></div>
+
+<div class="modal" id="m-settings"><div class="sheet glass">
+  <h2><i data-ic="gear"></i>Settings | الإعدادات<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <div class="grp">General | عام</div>
+  <div class="set"><span class="stk">Language | اللغة</span><div class="seg mini" id="sLang"><button data-v="en">English</button><button data-v="ar">العربية</button></div></div>
+  <div class="set"><span class="stk">Default condition | الحالة الافتراضية</span><select id="sGrade"><option value="">—</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select></div>
+  <div class="set"><span class="stk">Condition required | الحالة إلزامية</span><button class="switch" id="sReqGrade" role="switch" aria-checked="true"></button></div>
+  <div class="set"><span class="stk">Keep box for next part | إبقاء الصندوق للقطعة التالية</span><button class="switch" id="sKeepBox" role="switch" aria-checked="true"></button></div>
+  <div class="set"><span class="stk">Vibrate on save | اهتزاز عند الحفظ</span><button class="switch" id="sVibe" role="switch" aria-checked="true"></button></div>
+  <div class="set"><span class="stk">Shipment prefix | بادئة الشحنة</span><input id="sShipPfx" class="ltr" style="max-width:120px" autocomplete="off"></div>
+  <div class="grp">Data on this phone | البيانات على الهاتف</div>
+  <div class="stats" id="sStats"></div>
+  <div class="s" id="sStore" style="color:var(--text2);font-size:12.5px;margin-top:10px"></div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap">
+    <button class="btn sm grow" id="sBackup"><i data-ic="database"></i>Backup now | نسخ احتياطي</button>
+    <button class="btn sm grow" id="sPersist"><i data-ic="shield-check"></i>Keep data safe | حماية البيانات</button>
+  </div>
+  <div class="grp">App | التطبيق</div>
+  <div class="row" style="flex-wrap:wrap">
+    <button class="btn sm grow" id="sUpdate"><i data-ic="undo-2"></i>Check for update | تحديث</button>
+    <button class="btn sm danger grow" id="sWipe"><i data-ic="trash-2"></i>Erase all data | مسح كل البيانات</button>
+  </div>
+  <div class="credit" id="sVer"></div>
 </div></div>
 
 <div class="toast" id="toast" role="status"></div>
