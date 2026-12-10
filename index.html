@@ -290,6 +290,20 @@ nav button[aria-current=page]{border:1px solid rgba(180,230,255,.6);background:v
 .cimg{width:96px;height:56px;background:center/contain no-repeat;flex:none}
 .cimg.own{background-size:cover;border-radius:10px}
 .fields{display:grid;gap:10px}
+.more summary{list-style:none;cursor:pointer;padding:12px 14px;border-radius:16px;border:1px dashed var(--g-line2);color:var(--text2);font-size:14px}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:'+ '}
+.more[open] summary::before{content:'− '}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:0;border-radius:18px;overflow:hidden;border:1px solid var(--g-line2)}
+.dl>div{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14.5px}
+.dl>div:nth-last-child(-n+2){border-bottom:0}
+.dl .k{color:var(--text2);white-space:nowrap}
+.dl .v{text-align:end;word-break:break-word}
+.vinfo .icontile.tap{cursor:pointer}
+.fl{display:grid;gap:4px;min-width:0;flex:1}
+.fl>span{font-size:12.5px;color:var(--text2);padding:0 6px}
+.fl input{width:100%}
+
 .carrow .acts{display:flex;gap:6px;flex:none}
 .carrow .eb{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--g-line2);background:rgba(255,255,255,.08)}
 .carrow .eb .ic{width:18px;height:18px}
@@ -485,6 +499,17 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
     <div class="row"><input id="ncYear" placeholder="Year | السنة" inputmode="numeric"><select id="ncMarket"><option>GCC</option><option>US</option><option>MES</option><option>GEN</option><option>EUR</option><option>JPN</option><option>KOR</option><option>OTHER</option></select></div>
     <input id="ncVin" placeholder="VIN" autocapitalize="characters" class="ltr" autocomplete="off">
     <input id="ncColor" placeholder="Colour | اللون" autocomplete="off">
+    <details class="more" id="ncMore"><summary>More details (engine, gearbox…) | تفاصيل أكثر (المحرك، الجير…)</summary>
+      <div class="fields" style="margin-top:10px">
+        <label class="fl"><span>Engine | المحرك</span><input id="ncEngType" placeholder="Engine (e.g. 2.0 Nu MPI) | المحرك (مثال 2.0)" autocomplete="off"></label>
+        <div class="row"><label class="fl"><span>Engine no. | رقم المحرك</span><input id="ncEngNo" placeholder="Engine no. | رقم المحرك" autocapitalize="characters" class="ltr" autocomplete="off"></label><label class="fl"><span>Fuel | الوقود</span><input id="ncFuel" placeholder="Fuel | الوقود" autocomplete="off"></label></div>
+        <label class="fl"><span>Gearbox | الجير</span><input id="ncTrans" placeholder="Gearbox (e.g. 6-speed A/T 2WD) | الجير (مثال أوتوماتيك 6)" autocomplete="off"></label>
+        <div class="row"><label class="fl"><span>Gearbox no. | رقم الجير</span><input id="ncGearNo" placeholder="Gearbox no. | رقم الجير" autocapitalize="characters" class="ltr" autocomplete="off"></label><label class="fl"><span>Build date | تاريخ الصنع</span><input id="ncBuild" placeholder="Build date | تاريخ الصنع" autocomplete="off"></label></div>
+        <label class="fl"><span>Interior colour | لون الداخلية</span><input id="ncInt" placeholder="Interior colour | لون الداخلية" autocomplete="off"></label>
+        <label class="fl"><span>Mileage (km) | المسافة (كم)</span><input id="ncKm" placeholder="Mileage (km) | المسافة (كم)" inputmode="numeric" autocomplete="off"></label>
+        <label class="fl"><span>Notes | ملاحظات</span><input id="ncNotes" placeholder="Notes (damage, source…) | ملاحظات (الضرر، المصدر…)" autocomplete="off"></label>
+      </div>
+    </details>
     <input id="ncId" placeholder="Car ID" autocapitalize="characters" autocomplete="off">
     <div class="s" id="ncHint" style="color:var(--text2);font-size:12.5px"></div>
     <button class="btn pri big" id="ncSave"><i data-ic="plus"></i><span id="ncSaveTxt">Add car | إضافة</span></button>
@@ -493,6 +518,12 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   <div class="grp" id="catGrp">Parts catalogs | كتالوجات القطع</div>
   <div class="list" id="catList"></div>
   <button class="btn pri grow" id="catImport" style="width:100%;margin-top:8px"><i data-ic="file-spreadsheet"></i>Import catalog | استيراد كتالوج</button>
+</div></div>
+
+<div class="modal" id="m-carinfo"><div class="sheet glass">
+  <h2><i data-ic="info"></i><span id="cinTitle"></span><button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <div id="cinBody"></div>
+  <button class="btn pri big" id="cinEdit" style="width:100%;margin-top:12px"><i data-ic="pencil"></i>Edit car details | تعديل بيانات السيارة</button>
 </div></div>
 
 <div class="modal" id="m-settings"><div class="sheet glass">

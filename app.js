@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.7.1';
+const VERSION = '3.8.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -280,7 +280,7 @@ async function renderCarCard(){
   if (!c) { el.innerHTML = `<span class="icontile">${ic('car-front')}</span><span class="grow"><b>+ Car | سيارة</b></span>`; }
   else {
     const n = parts.filter(p => p.carId === c.id && p.collected).reduce((a, p) => a + p.qty, 0);
-    el.innerHTML = `<span class="icontile">${ic('info')}</span><span class="sepv"></span>
+    el.innerHTML = `<span class="icontile tap" data-cinfo="1" role="button" aria-label="${pick('Car details | تفاصيل السيارة')}">${ic('info')}</span><span class="sepv"></span>
       <span class="grow" style="min-width:0"><b><bdi>${esc(c.id)}</bdi></b>
       <span class="vmeta"><bdi>${esc(carLabel(c))}</bdi></span>${c.vin ? `<span class="vmeta vin"><bdi>${esc(c.vin)}</bdi></span>` : ''}</span>
       <span class="vcount"><b>${n}</b><small>${pick('Parts | قطع')}</small></span>`;
@@ -830,18 +830,40 @@ function renderCars(){
   carHint(); renderCatList();
 }
 let carEdit = null;
+const MORE = [['#ncEngType', 'engType'], ['#ncEngNo', 'engine'], ['#ncFuel', 'fuel'], ['#ncTrans', 'trans'], ['#ncGearNo', 'gearbox'], ['#ncBuild', 'build'], ['#ncInt', 'int'], ['#ncKm', 'km'], ['#ncNotes', 'notes']];
+const moreVals = () => Object.fromEntries(MORE.map(([s, k]) => [k, $(s).value.trim()]));
+function carSpec(c){
+  const d = MODELS[c.model]?.desc || '';
+  return {engType:c.engType || (d.match(/(\d\.\d[^,]*)/) || [])[1] || '', trans:c.trans || (d.match(/(\d+-speed[^,]*)/i) || [])[1] || ''};
+}
+function showCarInfo(id){
+  const c = carById(id); if (!c) return;
+  const sp = carSpec(c), mine = parts.filter(p => p.carId === c.id);
+  const rows = [
+    ['Make | الشركة', c.make], ['Model | الموديل', c.model], ['Year | السنة', c.year], ['Market | السوق', [c.market, c.marketName].filter(Boolean).join(' · ')],
+    ['VIN', c.vin, 1], ['Engine | المحرك', sp.engType], ['Engine no. | رقم المحرك', c.engine, 1], ['Fuel | الوقود', c.fuel],
+    ['Gearbox | الجير', sp.trans], ['Gearbox no. | رقم الجير', c.gearbox, 1], ['Colour | اللون', c.ext], ['Interior | الداخلية', c.int],
+    ['Build date | تاريخ الصنع', c.build], ['Mileage | المسافة', c.km ? c.km + ' km' : ''], ['Notes | ملاحظات', c.notes],
+    ['Catalog | الكتالوج', MODELS[c.model] ? '✓ ' + c.model : pick('None | لا يوجد')],
+    ['Parts logged | القطع المسجلة', String(mine.length)], ['Shipped | المشحونة', String(mine.filter(p => p.shipment).length)]
+  ].filter(r => r[1]);
+  $('#cinTitle').textContent = c.id;
+  $('#cinBody').innerHTML = `<div class="dl">${rows.map(([k, v, l]) => `<div class="k">${esc(pick(k))}</div><div class="v"><bdi>${esc(v)}</bdi></div>`).join('')}</div>`;
+  $('#cinEdit').onclick = () => { closeM('m-carinfo'); openM('m-cars'); renderCars(); editCar(id); $('#ncMore').open = true; };
+  openM('m-carinfo');
+}
 function editCar(id){
   const c = carById(id); if (!c) return;
   carEdit = id;
   $('#ncMake').value = c.make || ''; $('#ncModel').value = c.model || ''; $('#ncYear').value = c.year || ''; $('#ncVin').value = c.vin || '';
-  $('#ncMarket').value = c.market || 'OTHER'; $('#ncColor').value = c.ext || ''; $('#ncId').value = c.id; $('#ncId').disabled = true;
+  $('#ncMarket').value = c.market || 'OTHER'; $('#ncColor').value = c.ext || ''; const sp = carSpec(c); MORE.forEach(([s, k]) => $(s).value = k === 'engType' ? sp.engType : k === 'trans' ? sp.trans : (c[k] || '')); $('#ncMore').open = MORE.some(([s]) => $(s).value); $('#ncId').value = c.id; $('#ncId').disabled = true;
   $('#ncTitle').textContent = pick('Edit car | تعديل السيارة') + ' – ' + id; $('#ncSaveTxt').textContent = pick('Save changes | حفظ التعديلات');
   $('#ncCancel').classList.remove('hide'); carHint(); $('#ncMake').scrollIntoView({block:'center', behavior:'smooth'});
 }
 function endCarEdit(){
   carEdit = null; $('#ncId').disabled = false;
-  ['#ncMake', '#ncModel', '#ncId', '#ncVin', '#ncYear', '#ncColor'].forEach(s => $(s).value = ''); $('#ncMarket').value = 'GCC';
-  $('#ncTitle').textContent = pick('+ New car | سيارة جديدة'); $('#ncSaveTxt').textContent = pick('Add car | إضافة'); $('#ncCancel').classList.add('hide'); carHint();
+  ['#ncMake', '#ncModel', '#ncId', '#ncVin', '#ncYear', '#ncColor', ...MORE.map(m => m[0])].forEach(s => $(s).value = ''); $('#ncMarket').value = 'GCC';
+  $('#ncMore').open = false; $('#ncTitle').textContent = pick('+ New car | سيارة جديدة'); $('#ncSaveTxt').textContent = pick('Add car | إضافة'); $('#ncCancel').classList.add('hide'); carHint();
 }
 async function removeCar(id){
   const mine = parts.filter(p => p.carId === id);
@@ -859,7 +881,7 @@ async function addCar(){
     const c = carById(carEdit); if (!c) return endCarEdit();
     const make = $('#ncMake').value.trim().toUpperCase(), model = $('#ncModel').value.trim().toUpperCase().replace(/\s+/g, ' ');
     if (!model && !make) { $('#ncModel').focus(); return toast('Model | الموديل'); }
-    Object.assign(c, {make, model:model || make, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim()});
+    Object.assign(c, {make, model:model || make, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim()}, moreVals());
     await put('cars', c); delete carPhotoURL[c.id]; const id = c.id; endCarEdit();
     await loadAll(); renderCars(); renderAll(); toast('✔ ' + id); return;
   }
@@ -869,8 +891,9 @@ async function addCar(){
   const id = ($('#ncId').value.trim() || $('#ncId').placeholder).toUpperCase();
   if (carById(id)) return toast('✘ ' + id);
   const isCat = !!MODELS[model];
-  await put('cars', {id, make:make || (isCat ? 'HYUNDAI' : ''), model:model || make, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim()});
-  ['#ncMake', '#ncModel', '#ncId', '#ncVin', '#ncYear', '#ncColor'].forEach(s => $(s).value = '');
+  await put('cars', {id, make:make || (isCat ? 'HYUNDAI' : ''), model:model || make, vin:$('#ncVin').value.trim().toUpperCase(), year:$('#ncYear').value.trim(), market:$('#ncMarket').value, ext:$('#ncColor').value.trim(), ...moreVals()});
+  $('#ncMore').open = false;
+  ['#ncMake', '#ncModel', '#ncId', '#ncVin', '#ncYear', '#ncColor', ...MORE.map(m => m[0])].forEach(s => $(s).value = '');
   await loadAll(); st.car = id; renderAll(); closeM('m-cars'); toast('✔ ' + id);
 }
 
@@ -1156,7 +1179,7 @@ async function saveCatalog(){
   const i = d.info;
   if (i?.vin && !cars.some(c => c.vin === i.vin) && $('#ciCar').getAttribute('aria-checked') === 'true') {
     const id = `CAR-${String(nextCarNo()).padStart(2, '0')} ${model.split(' ')[0]}`;
-    await put('cars', {id, make:'HYUNDAI', model, vin:i.vin, year:i.year, engine:i.engNo, gearbox:i.transNo, ext:i.ext, int:i.int, marketName:i.country + (i.region ? ', ' + i.region : ''), build:i.build, market:i.region || 'OTHER'});
+    await put('cars', {id, make:'HYUNDAI', model, vin:i.vin, year:i.year, engine:i.engNo, gearbox:i.transNo, engType:i.engine.replace(/^\([^)]*\)\s*/, ''), trans:i.trans.replace(/^\([^)]*\)\s*/, ''), fuel:i.fuel.replace(/^\([^)]*\)\s*/, ''), ext:i.ext, int:i.int, marketName:i.country + (i.region ? ', ' + i.region : ''), build:i.build, market:i.region || 'OTHER'});
     st.car = id;
   }
   catDraft = null; busy(false);
@@ -1249,7 +1272,7 @@ function renderAll(){ renderCarSelect(); renderPD(); renderBadges(); if ($('#v-p
 function wire(){
   $$('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
   const openPick = () => { if (st.edit) return toast('✎ ' + st.edit); renderCarPick(); openM('m-carpick'); };
-  $('#carCard').onclick = openPick;
+  $('#carCard').onclick = e => { if (e.target.closest('[data-cinfo]') && st.car) return showCarInfo(st.car); openPick(); };
   $('#carPick').onclick = e => { const it = e.target.closest('[data-car]'); if (!it) return; st.car = it.dataset.car; localStorage.lastCar = st.car; closeM('m-carpick'); renderCarCard(); renderPD(); };
   $('#carPhotoIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !st.car) return; busy(true);
     try { await put('photos', await shrink(f, 900), 'car|' + st.car); const cc = carById(st.car); if (cc) { cc.hasPhoto = true; cc.photoVer = Date.now(); await put('cars', cc); } delete carPhotoURL[st.car]; await resolveCarImg(carById(st.car)); await renderCarPick(); renderCarCard(); } catch { toast('✘'); } busy(false); };
