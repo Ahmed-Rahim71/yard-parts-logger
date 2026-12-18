@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.8.1';
+const VERSION = '3.9.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -1007,12 +1007,42 @@ async function applyRemote(ev, need){
   }
   return true;
 }
+const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+function joinLink(){ const c = SYNC.cfg(); return location.origin + location.pathname.replace(/index\.html$/, '') + '#join=' + b64e(JSON.stringify({u:c.url, k:c.key})); }
+function parseJoin(t){ const m = String(t || '').match(/#join=([A-Za-z0-9_-]+)/); if (!m) return null; try { const j = JSON.parse(b64d(m[1])); return j.u && j.k ? j : null; } catch { return null; } }
+async function joinWith(j){
+  if (!j) return toast('✘ ' + pick('That is not a Yard setup link | هذا ليس رابط إعداد Yard'));
+  $('#syUrl').value = j.u; $('#syKey').value = j.k; $('#syLetter').value = 'AUTO';
+  await syncConnect();
+}
+async function pasteJoin(){
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch {}
+  if (!parseJoin(t)) t = prompt(pick('Paste the setup link here | الصق رابط الإعداد هنا')) || '';
+  if (t) joinWith(parseJoin(t));
+}
+async function showJoin(){
+  const link = joinLink();
+  try { await lib('vendor/qrcode.js'); const q = qrcode(0, 'M'); q.addData(link); q.make(); $('#jQr').innerHTML = q.createSvgTag({cellSize:4, margin:0, scalable:true}); } catch { $('#jQr').innerHTML = ''; }
+  $('#jShare').onclick = async () => { try { if (navigator.share) return await navigator.share({title:'Yard setup', text:pick('Yard setup link – copy it, then open Yard → Settings → Paste setup link | رابط إعداد Yard – انسخه ثم افتح Yard ← الإعدادات ← لصق رابط الإعداد'), url:link}); } catch (e) { if (e.name === 'AbortError') return; } copyJoin(link); };
+  $('#jCopy').onclick = () => copyJoin(link);
+  openM('m-join');
+}
+async function copyJoin(link){ try { await navigator.clipboard.writeText(link); toast('✔ ' + pick('Link copied | تم نسخ الرابط')); } catch { prompt(pick('Copy this link | انسخ هذا الرابط'), link); } }
 async function syncConnect(){
-  const url = $('#syUrl').value.trim(), key = $('#syKey').value.trim(), letter = $('#syLetter').value;
+  const url = $('#syUrl').value.trim(), key = $('#syKey').value.trim();
+  let letter = $('#syLetter').value;
   if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url) && location.hostname !== 'localhost') return toast(pick('Paste the Web app link from Google | الصق رابط تطبيق الويب من جوجل'));
   if (!key) return toast(pick('Password | كلمة المرور'));
   busy(true);
   try {
+    if (letter === 'AUTO') {
+      const p0 = await SYNC.call({action:'ping'}, {url, key, letter:''});
+      const mine = localStorage.syncLetter;
+      letter = (mine && !p0.used.includes(mine) ? mine : '') || LETTERS.find(x => !p0.used.includes(x));
+      if (!letter) throw new Error('No free letter');
+    }
     const j = await SYNC.call({action:'ping'}, {url, key, letter});
     if (j.taken) throw new Error(pick(`Letter ${letter} is used by another phone. Used: ${j.used.join(', ')} | الحرف ${letter} مستخدم في هاتف آخر. المستخدم: ${j.used.join(', ')}`));
     Object.assign(localStorage, {syncUrl:url, syncKey:key, syncLetter:letter, syncSheet:j.sheet || ''});
@@ -1043,11 +1073,12 @@ async function renderSyncDot(){
   const n = await SYNC.pending();
   d.className = 'sdot ' + (SYNC.err ? 'bad' : SYNC.busy || n ? 'wait' : 'ok');
 }
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('');
 async function renderSyncBox(){
   const on = SYNC.on(), c = SYNC.cfg();
   $('#syOff').classList.toggle('hide', on); $('#syOn').classList.toggle('hide', !on);
   if (!on) {
-    $('#syLetter').innerHTML = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split('').map(x => `<option ${x === (c.letter || 'A') ? 'selected' : ''}>${x}</option>`).join('');
+    $('#syLetter').innerHTML = `<option value="AUTO" ${c.letter ? '' : 'selected'}>${pick('Auto | تلقائي')}</option>` + LETTERS.map(x => `<option ${x === c.letter ? 'selected' : ''}>${x}</option>`).join('');
     if (c.url) $('#syUrl').value = c.url;
     return;
   }
@@ -1237,6 +1268,8 @@ function wireSettings(){
     toast(pick('Deleted | تم الحذف') + ' ' + m + (n ? ' · ' + pick(`${n} cars now have no catalog | ${n} سيارات بدون كتالوج`) : ''));
   };
   $('#syConnect').onclick = syncConnect;
+  $('#syPaste').onclick = pasteJoin;
+  $('#syAdd').onclick = showJoin;
   $('#syNow').onclick = () => SYNC.run(true);
   $('#syOffBtn').onclick = syncDisconnect;
   $('#sySheet').onclick = () => window.open(localStorage.syncSheet, '_blank');
@@ -1372,6 +1405,9 @@ function wire(){
   resetForm(); renderAll();
   navigator.storage?.persist?.();
   renderSyncDot(); SYNC.soon(800);
+  const jl = parseJoin(location.hash);
+  if (location.hash.startsWith('#join=')) history.replaceState(null, '', location.pathname);
+  if (jl && !SYNC.on()) { openM('m-settings'); renderSettings(); setTimeout(() => { if (confirm(pick('Connect this phone to your Yard sync? | ربط هذا الهاتف بمزامنة Yard؟'))) joinWith(jl); }, 400); }
   addEventListener('online', () => SYNC.soon(500));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) SYNC.soon(500); });
   setInterval(() => { if (!document.hidden) SYNC.run(); }, 90000);
