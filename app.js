@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.9.0';
+const VERSION = '3.10.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -426,6 +426,103 @@ async function startScan(){
   } catch (e) { stopScan(); toast('Camera ✘'); }
 }
 function stopScan(){ clearTimeout(scanTimer); scanStream?.getTracks().forEach(t => t.stop()); scanStream = null; closeM('m-scan'); }
+
+/* ---------- read the part number from a label photo (offline OCR) ---------- */
+const OCR = {img:null, file:null, worker:null, busy:false};
+function openOcr(){
+  $('#ocrStart').classList.remove('hide'); $('#ocrStage').classList.add('hide');
+  $('#ocrLive').classList.toggle('hide', !('BarcodeDetector' in window));
+  $('#ocrUse').setAttribute('aria-checked', !st.photo);
+  openM('m-ocr'); ocrWorker().catch(() => {});
+}
+function ocrWorker(){
+  return OCR.worker ||= (async () => {
+    await lib('vendor/ocr/tesseract.min.js');
+    const abs = p => new URL(p, location.href).href;
+    const w = await Tesseract.createWorker('eng', 1, {workerPath:abs('vendor/ocr/worker.min.js'), corePath:abs('vendor/ocr/'), langPath:abs('vendor/ocr'), gzip:true, workerBlobURL:false});
+    await w.setParameters({tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. ', tessedit_pageseg_mode:'6'});
+    return w;
+  })().catch(e => { OCR.worker = null; throw e; });
+}
+async function ocrLoad(f){
+  const url = URL.createObjectURL(f), img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  OCR.img = img; OCR.file = f;
+  const cv = $('#ocrCv'), k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+  cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  $('#ocrStart').classList.add('hide'); $('#ocrStage').classList.remove('hide'); $('#ocrDot').classList.add('hide');
+  $('#ocrRes').innerHTML = ''; $('#ocrHint').textContent = pick('Tap on the part number in the photo | اضغط على رقم القطعة في الصورة');
+}
+const OCR_FIX = {O:'0', Q:'0', D:'0', I:'1', L:'1', Z:'2', S:'5', G:'6', B:'8', T:'7'};
+const OCR_ALT = {'8':'B', B:'8', '0':'O', '5':'S', S:'5', '1':'I', '2':'Z', '6':'G', G:'6'};
+function ocrCandidates(text){
+  const t = text.toUpperCase().replace(/[^0-9A-Z\-. \n]/g, ' ');
+  const out = [];
+  for (const m of t.matchAll(/([0-9A-Z]{5})\s?[-.]?\s?([0-9A-Z]{5})/g)) {
+    const base = m[1].split('').map(c => OCR_FIX[c] || c).join('');
+    if (!/^\d{5}$/.test(base)) continue;
+    let tail = m[2]; if (!/\d/.test(tail)) continue;
+    out.push(base + '-' + tail);
+  }
+  return out;
+}
+function ocrValidate(pn){   // try 8/B-type swaps on the model-code letters; prefer a known catalog code
+  const [base, tail] = pn.split('-'), car = carById(st.car), m = MODELS[car?.model] || {codes:[], shared:[]};
+  const allCodes = new Set(Object.values(MODELS).flatMap(x => [...(x.codes || []), ...(x.shared || [])]));
+  const vars = new Set([tail]);
+  for (const v of [...vars]) for (let i = 0; i < 2; i++) if (OCR_ALT[v[i]]) vars.add(v.slice(0, i) + OCR_ALT[v[i]] + v.slice(i + 1));
+  for (const v of [...vars]) for (let i = 0; i < 2; i++) if (OCR_ALT[v[i]]) vars.add(v.slice(0, i) + OCR_ALT[v[i]] + v.slice(i + 1));
+  const score = v => (VER[base + v] ? 8 : 0) + ([...m.codes, ...m.shared].includes(v.slice(0, 2)) ? 4 : 0) + (allCodes.has(v.slice(0, 2)) ? 2 : 0) + (CAT_BASE[base] ? 1 : 0) + (v === tail ? .5 : 0) + (/^\d+$/.test(v) ? 0 : .2) - (/[OIZ]/.test(v.slice(2)) ? 3 : 0);
+  const best = [...vars].map(v => ({pn:base + '-' + v, s:score(v)})).sort((x, y) => y.s - x.s)[0];
+  return best;
+}
+function ocrCrop(cx, cy, side, ang){
+  const img = OCR.img, S = 1000, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+  g.translate(S / 2, S / 2); g.rotate(ang * Math.PI / 180); const k = S / side;
+  g.drawImage(img, cx - side / 2, cy - side / 2, side, side, -S / 2, -S / 2, side * k, side * k);
+  const d = g.getImageData(0, 0, S, S), p = d.data; let lo = 255, hi = 0;
+  for (let i = 0; i < p.length; i += 4) { const y = (p[i] * 3 + p[i + 1] * 6 + p[i + 2]) / 10; p[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+  const r = 255 / Math.max(1, hi - lo);
+  for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = (p[i] - lo) * r;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(d, 0, 0); return c;
+}
+async function ocrTap(e){
+  if (OCR.busy || !OCR.img) return;
+  const cv = $('#ocrCv'), r = cv.getBoundingClientRect();
+  const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  const dot = $('#ocrDot'); dot.style.left = fx * 100 + '%'; dot.style.top = fy * 100 + '%'; dot.classList.remove('hide');
+  const W = OCR.img.naturalWidth, H = OCR.img.naturalHeight, cx = fx * W, cy = fy * H, mn = Math.min(W, H);
+  OCR.busy = true; const res = $('#ocrRes'), found = {};
+  const angles = [0, -10, 10, -20, 20, -30, 30, -40, 40, -50, 50, -60, 60, -75, 75, 90];
+  const sides = [mn * .34, mn * .6, mn * .2];
+  let n = 0, total = angles.length * sides.length, done = false;
+  try {
+    res.innerHTML = `<div class="s">${pick('Preparing the reader… | جارٍ تجهيز القارئ…')}</div>`;
+    const w = await ocrWorker();
+    for (const side of sides) {
+      for (const a of angles) {
+        n++; res.innerHTML = `<div class="s">${pick('Reading… | جارٍ القراءة…')} ${Math.round(n / total * 100)}%</div>`;
+        const { data } = await w.recognize(ocrCrop(cx, cy, side, a));
+        for (const c of ocrCandidates(data.text)) { const v = ocrValidate(c); const f = found[v.pn] ||= {pn:v.pn, s:v.s, hits:0}; f.hits++; }
+        const top = Object.values(found).sort((x, y) => y.s + y.hits - x.s - x.hits)[0];
+        if (top && (top.s >= 4 || top.hits >= 2)) { done = true; break; }
+      }
+      if (done) break;
+    }
+  } catch (err) { console.error(err); res.innerHTML = `<div class="s">✘ ${pick('The reader needs internet the first time | القارئ يحتاج الإنترنت في أول مرة')}</div>`; OCR.busy = false; return; }
+  OCR.busy = false;
+  const list = Object.values(found).sort((x, y) => y.s + y.hits - x.s - x.hits).slice(0, 3);
+  res.innerHTML = list.length
+    ? `<div class="s">${pick('Tap the correct number: | اضغط على الرقم الصحيح:')}</div>` + list.map((c, i) => `<button class="btn ${i ? '' : 'pri'} ltr" data-ocr="${c.pn}">${ic('check')}${c.pn}</button>`).join('')
+    : `<div class="s">${pick('No part number found. Tap closer to the number, or take a sharper, closer photo. | لم يتم العثور على رقم. اضغط أقرب إلى الرقم أو التقط صورة أوضح وأقرب.')}</div>`;
+  res.querySelectorAll('[data-ocr]').forEach(b => b.onclick = async () => {
+    $('#pn').value = b.dataset.ocr; renderPD(); closeM('m-ocr'); navigator.vibrate?.(60);
+    if ($('#ocrUse').getAttribute('aria-checked') === 'true' && OCR.file) { try { await setPhoto(await shrink(OCR.file)); st.photoChanged = true; } catch {} }
+    toast('✔ ' + b.dataset.ocr);
+  });
+}
 
 /* catalog browser */
 function renderBrowse(){
@@ -1331,7 +1428,11 @@ function wire(){
         await del('parts', p.tag); await del('photos', p.tag); dropThumb(p.tag);
     await loadAll(); resetForm(); renderAll(); show('parts');
   };
-  $('#scanBtn').onclick = () => 'BarcodeDetector' in window ? startScan() : $('#pn').focus();
+  $('#scanBtn').onclick = openOcr;
+  $('#ocrLive').onclick = () => { closeM('m-ocr'); startScan(); };
+  $('#ocrIn').onchange = $('#ocrIn2').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) ocrLoad(f); };
+  $('#ocrCv').onclick = ocrTap;
+  $('#ocrUse').onclick = () => $('#ocrUse').setAttribute('aria-checked', $('#ocrUse').getAttribute('aria-checked') !== 'true');
   $('#browseBtn').onclick = () => { $('#bSearch').value = ''; renderBrowse(); openM('m-browse'); };
   $('#bSearch').oninput = renderBrowse;
   $('#bList').onclick = e => { const it = e.target.closest('[data-base]'); if (!it) return; $('#pn').value = it.dataset.base; closeM('m-browse'); renderPD(); };
