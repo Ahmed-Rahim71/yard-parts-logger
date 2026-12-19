@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.10.0';
+const VERSION = '3.11.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -488,6 +488,53 @@ function ocrCrop(cx, cy, side, ang){
   for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = (p[i] - lo) * r;
   g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(d, 0, 0); return c;
 }
+const LABEL_WORDS = 'ASSY ASSEMBLY PWR POWER SEAT SWITCH LH RH FR RR FRONT REAR UPPER LOWER INNER OUTER CENTER SIDE MODULE UNIT SENSOR LAMP HEAD TAIL MIRROR DOOR HANDLE MOTOR ACTUATOR CONTROL PANEL COVER BRACKET HARNESS WIRING RELAY ECU AMP SPEAKER AIRBAG BELT PUMP VALVE HOSE PIPE FILTER RADIATOR FAN CONDENSER COMPRESSOR ALTERNATOR STARTER INJECTOR COIL IGNITION THROTTLE BODY GRILLE BUMPER FENDER HOOD GLASS WINDOW REGULATOR WIPER WASHER HEATER HEATED BLOWER CLIMATE AUDIO NAVIGATION CAMERA ANTENNA KEY LOCK LATCH STRIKER HINGE GARNISH MOULDING TRIM CONSOLE CLUSTER METER STEERING WHEEL COLUMN KNUCKLE ARM LINK STRUT SHOCK ABSORBER SPRING CALIPER DISC PAD BRAKE MASTER CYLINDER BOOSTER ABS TANK FUEL CAP MOUNTING ENGINE TRANSAXLE GEAR SHAFT DRIVE ELECTRIC VENT MEMORY IMS BCM SJB TPMS OUTSIDE INSIDE ROOM MAP OVERHEAD SUNROOF CURTAIN CUSHION BACK HEADREST RECLINER TRACK LUMBAR MULTIFUNCTION COMBINATION HAZARD SIGNAL TURN FOG PARKING ASSIST ULTRASONIC RAIN AUTO LIGHT LEVELING ADJUSTER HORN BUZZER SMART RECEIVER BLOCK JUNCTION BOX FUSE AIR CONDITIONER DUCT PLATE SUPPORT HOLDER CASE TRAY GUIDE CABLE WIRE CONNECTOR KIT SET LEVER KNOB DIAL BUTTON INDICATOR DISPLAY MONITOR'.split(' ');
+let LBL_VOCAB = null;
+function lblVocab(){
+  if (LBL_VOCAB) return LBL_VOCAB;
+  const s = new Set(LABEL_WORDS);
+  for (const r of CAT) for (const w of String(r.name).toUpperCase().split(/[^A-Z]+/)) if (w.length >= 2 && w.length <= 14) s.add(w);
+  return LBL_VOCAB = s;
+}
+function edDist(a, b){
+  const d = Array.from({length:a.length + 1}, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function fixWord(t){
+  const V = lblVocab(); if (V.has(t)) return t;
+  if (t.length < 2) return '';
+  const max = t.length >= 6 ? 2 : 1; let best = '', bd = 9;
+  for (const w of V) { if (Math.abs(w.length - t.length) > max) continue; const d = edDist(t, w) - (w.length > t.length ? .3 : 0); if (d < bd) { bd = d; best = w; } }
+  return bd <= max ? best : '';
+}
+function nameFromLines(lines, pn){
+  const digits = pn.slice(0, 5);
+  let i = lines.findIndex(l => { const c = l.replace(/[^0-9A-Z]/g, ''); return c.includes(digits) || c.includes(digits.slice(1)) || c.includes(digits.slice(0, 4)); });
+  const tryLine = l => {
+    const toks = l.toUpperCase().split(/[\s\-,.\/()]+/).filter(Boolean);
+    const fixed = toks.map((t, k) => k === 0 && t.length <= 3 ? (LABEL_WORDS.includes(t) && !/^(LH|RH)$/.test(t) ? t : '') : fixWord(t)), good = fixed.filter(Boolean);
+    if (!fixed[0] && toks[0]?.length <= 3) toks.shift();
+    return {name:good.join(' '), score:good.length - (toks.length - good.length) * .5, n:good.length};
+  };
+  const cands = (i >= 0 ? [lines[i + 1], lines[i + 2]] : lines).filter(Boolean).map(tryLine).filter(x => x.n >= 2 && !/^LOT\b/.test(x.name));
+  return cands.sort((x, y) => y.score - x.score)[0] || null;
+}
+async function ocrName(cx, cy, hit){
+  const w = await ocrWorker();
+  await w.setParameters({tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-.,/() '});
+  let best = null;
+  try {
+    for (const d of [0, 5, -5, 10, -10, 15, -15]) {
+      const { data } = await w.recognize(ocrCrop(cx, cy, hit.side, hit.a + d));
+      const r = nameFromLines(data.text.split('\n').map(s => s.trim()).filter(Boolean), hit.pn);
+      if (r && (!best || r.score > best.score)) best = r;
+      if (best && best.score >= 4) break;
+    }
+  } finally { await w.setParameters({tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. '}); }
+  return best?.name || '';
+}
 async function ocrTap(e){
   if (OCR.busy || !OCR.img) return;
   const cv = $('#ocrCv'), r = cv.getBoundingClientRect();
@@ -505,20 +552,25 @@ async function ocrTap(e){
       for (const a of angles) {
         n++; res.innerHTML = `<div class="s">${pick('Reading… | جارٍ القراءة…')} ${Math.round(n / total * 100)}%</div>`;
         const { data } = await w.recognize(ocrCrop(cx, cy, side, a));
-        for (const c of ocrCandidates(data.text)) { const v = ocrValidate(c); const f = found[v.pn] ||= {pn:v.pn, s:v.s, hits:0}; f.hits++; }
+        for (const c of ocrCandidates(data.text)) { const v = ocrValidate(c); const f = found[v.pn] ||= {pn:v.pn, s:v.s, hits:0, side, a}; f.hits++; }
         const top = Object.values(found).sort((x, y) => y.s + y.hits - x.s - x.hits)[0];
         if (top && (top.s >= 4 || top.hits >= 2)) { done = true; break; }
       }
       if (done) break;
     }
   } catch (err) { console.error(err); res.innerHTML = `<div class="s">✘ ${pick('The reader needs internet the first time | القارئ يحتاج الإنترنت في أول مرة')}</div>`; OCR.busy = false; return; }
-  OCR.busy = false;
   const list = Object.values(found).sort((x, y) => y.s + y.hits - x.s - x.hits).slice(0, 3);
+  let name = '';
+  if (list.length) {
+    try { res.innerHTML = `<div class="s">${pick('Reading the part name… | جارٍ قراءة اسم القطعة…')}</div>`; name = await ocrName(cx, cy, list[0]); } catch (err) { console.error(err); }
+  }
+  OCR.busy = false;
   res.innerHTML = list.length
-    ? `<div class="s">${pick('Tap the correct number: | اضغط على الرقم الصحيح:')}</div>` + list.map((c, i) => `<button class="btn ${i ? '' : 'pri'} ltr" data-ocr="${c.pn}">${ic('check')}${c.pn}</button>`).join('')
+    ? `<div class="s">${pick('Part name (you can edit it): | اسم القطعة (يمكنك تعديله):')}</div><input id="ocrName" value="${esc(name)}" placeholder="${pick('Not read – type it later | لم يُقرأ – اكتبه لاحقاً')}" autocomplete="off">` +
+      `<div class="s">${pick('Tap the correct number: | اضغط على الرقم الصحيح:')}</div>` + list.map((c, i) => `<button class="btn ${i ? '' : 'pri'} ltr" data-ocr="${c.pn}">${ic('check')}${c.pn}</button>`).join('')
     : `<div class="s">${pick('No part number found. Tap closer to the number, or take a sharper, closer photo. | لم يتم العثور على رقم. اضغط أقرب إلى الرقم أو التقط صورة أوضح وأقرب.')}</div>`;
   res.querySelectorAll('[data-ocr]').forEach(b => b.onclick = async () => {
-    $('#pn').value = b.dataset.ocr; renderPD(); closeM('m-ocr'); navigator.vibrate?.(60);
+    const nm = $('#ocrName')?.value.trim(); $('#pn').value = b.dataset.ocr; if (nm) $('#pname').value = nm; renderPD(); closeM('m-ocr'); navigator.vibrate?.(60);
     if ($('#ocrUse').getAttribute('aria-checked') === 'true' && OCR.file) { try { await setPhoto(await shrink(OCR.file)); st.photoChanged = true; } catch {} }
     toast('✔ ' + b.dataset.ocr);
   });
