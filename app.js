@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.12.0';
+const VERSION = '3.12.1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -1390,7 +1390,7 @@ function renderCatList(){
 let plRows = [];
 function openPlist(){
   $('#plCar').innerHTML = cars.map(c => `<option value="${esc(c.id)}" ${c.id === st.car ? 'selected' : ''}>${esc(c.id)} – ${esc(carLabel(c))}</option>`).join('');
-  plRows = []; $('#plPrev').classList.add('hide'); openM('m-plimp');
+  plRows = []; $('#plPrev').classList.add('hide'); renderImports(); openM('m-plimp');
 }
 async function plFile(file){
   busy(true);
@@ -1418,14 +1418,50 @@ async function plFile(file){
       const pn = g('pn').toUpperCase(), name = g('name'), ar = g('ar');
       if (!pn && !name && !ar) continue;
       const lk = pn ? lookup(carId, pn) : null;
-      plRows.push({pn, name:(lk?.row ? lk.row.name : '') || name || ar || pn, ar, qty:Math.max(1, parseInt(g('qty')) || 1), notes:[g('notes'), name && ar ? ar : ''].filter(Boolean).join(' · '), lk});
+      const base = lk?.base || clean(pn).slice(0, 5), dup = base.length === 5 ? parts.find(p => p.carId === carId && (p.base || clean(p.pn).slice(0, 5)) === base) : null;
+      plRows.push({pn, name:(lk?.row ? lk.row.name : '') || name || ar || pn, ar, qty:Math.max(1, parseInt(g('qty')) || 1), notes:[g('notes'), name && ar ? ar : ''].filter(Boolean).join(' · '), lk, dup:dup?.tag || '', on:!dup});
     }
     if (!plRows.length) throw new Error(pick('No parts found in the file | لا توجد قطع في الملف'));
-    const withNo = plRows.filter(x => x.pn).length, inCat = plRows.filter(x => x.lk?.row).length, pcs = plRows.reduce((s, x) => s + x.qty, 0);
-    $('#plInfo').innerHTML = `<b>${plRows.length}</b> ${pick('rows | سطر')} · <b>${pcs}</b> ${pick('pieces | قطعة')} · ${withNo} ${pick('with part no. | برقم')} · ${inCat} ${pick('in catalog | في الكتالوج')}`;
-    $('#plList').innerHTML = plRows.map(x => `<div class="it"><div class="grow" style="min-width:0"><div class="n">${esc(x.name)}</div><div class="s">${x.pn ? `<span class="ltr">${esc(x.pn)}</span>` : pick('No number | بدون رقم')}${x.ar && x.ar !== x.name ? ' · ' + esc(x.ar) : ''}</div></div><span class="st">×${x.qty}</span></div>`).join('');
-    $('#plGoTxt').textContent = pick(`Log ${plRows.length} parts to ${carId} | تسجيل ${plRows.length} قطعة في ${carId}`);
-    $('#plPrev').classList.remove('hide');
+    renderPlPrev(); $('#plPrev').classList.remove('hide');
+  } catch (e) { console.error(e); toast('✘ ' + (e.message || e)); }
+  busy(false);
+}
+function renderPlPrev(){
+  const carId = $('#plCar').value, on = plRows.filter(x => x.on), dups = plRows.filter(x => x.dup).length;
+  const withNo = plRows.filter(x => x.pn).length, inCat = plRows.filter(x => x.lk?.row).length, pcs = on.reduce((s, x) => s + x.qty, 0);
+  $('#plInfo').innerHTML = `<b>${plRows.length}</b> ${pick('rows | سطر')} · <b>${pcs}</b> ${pick('pieces | قطعة')} · ${withNo} ${pick('with part no. | برقم')} · ${inCat} ${pick('in catalog | في الكتالوج')}` +
+    (dups ? `<div style="color:#ffcf8a;margin-top:6px">${pick(`${dups} already logged on this car – skipped. Tap a row to include or skip it. | ${dups} مسجلة مسبقاً في هذه السيارة – تم تخطيها. اضغط على السطر لإضافته أو تخطيه.`)}</div>` : '');
+  $('#plList').innerHTML = plRows.map((x, i) => `<div class="it" data-pl="${i}" style="${x.on ? '' : 'opacity:.45'}"><div class="grow" style="min-width:0"><div class="n">${x.on ? '' : '⤼ '}${esc(x.name)}</div><div class="s">${x.pn ? `<span class="ltr">${esc(x.pn)}</span>` : pick('No number | بدون رقم')}${x.ar && x.ar !== x.name ? ' · ' + esc(x.ar) : ''}${x.dup ? ` · <b style="color:#ffcf8a">${pick('Already logged | مسجلة مسبقاً')} ${esc(x.dup)}</b>` : ''}</div></div><span class="st">×${x.qty}</span></div>`).join('');
+  $('#plGoTxt').textContent = pick(`Log ${on.length} parts to ${carId} | تسجيل ${on.length} قطعة في ${carId}`);
+}
+function importBatches(){
+  const g = {};
+  for (const p of parts) if (p.batch) (g[p.batch] ||= []).push(p);
+  // older imports have no batch id: group parts of one car saved within seconds of each other
+  const loose = parts.filter(p => !p.batch && p.created).sort((x, y) => (x.carId + x.created).localeCompare(y.carId + y.created));
+  let run = [];
+  const flush = () => { if (run.length >= 10) g['legacy|' + run[0].carId + '|' + run[0].created] = run; run = []; };
+  for (const p of loose) { const l = run[run.length - 1]; if (l && (l.carId !== p.carId || Date.parse(p.created) - Date.parse(l.created) > 5000)) flush(); run.push(p); }
+  flush();
+  return Object.entries(g).filter(([k, v]) => !k.startsWith('legacy|') || v.length >= 10)
+    .map(([k, v]) => ({key:k, parts:v, carId:v[0].carId, n:v.length, when:v[0].created, shipped:v.filter(p => p.shipment).length, ships:[...new Set(v.map(p => p.shipment).filter(Boolean))]}))
+    .sort((x, y) => y.when.localeCompare(x.when));
+}
+function renderImports(){
+  const b = importBatches();
+  $('#plHist').classList.toggle('hide', !b.length);
+  $('#plHistList').innerHTML = b.map(x => `<div class="it"><div class="grow" style="min-width:0"><div class="n">${esc(x.carId)}</div><div class="s">${x.n} ${pick('parts | قطعة')} · ${new Date(x.when).toLocaleString(LANG === 'ar' ? 'ar' : 'en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}${x.shipped ? ' · ' + pick('in shipment | في الشحنة') + ' ' + esc(x.ships.join(', ')) : ''}</div></div>
+    <button class="btn sm" data-undo="${esc(x.key)}">${ic('undo-2')}${pick('Undo | تراجع')}</button></div>`).join('');
+}
+async function undoImport(key, btn){
+  const b = importBatches().find(x => x.key === key); if (!b) return;
+  if (!btn.classList.contains('arm')) { btn.classList.add('arm'); btn.innerHTML = pick(`Remove ${b.n}? | حذف ${b.n}؟`); setTimeout(() => { if (btn.isConnected) { btn.classList.remove('arm'); btn.innerHTML = ic('undo-2') + pick('Undo | تراجع'); } }, 4000); return; }
+  busy(true);
+  try {
+    const list = b.parts;
+    for (const p of list) { await del('parts', p.tag); await del('photos', p.tag); dropThumb?.(p.tag); }
+    await loadAll(); renderAll(); renderImports();
+    toast('✔ ' + pick(`Removed ${list.length} parts | تم حذف ${list.length} قطعة`));
   } catch (e) { console.error(e); toast('✘ ' + (e.message || e)); }
   busy(false);
 }
@@ -1434,11 +1470,12 @@ async function plImport(){
   busy(true);
   try {
     let n = 0;
-    for (const x of plRows) {
+    const batch = 'imp-' + Date.now().toString(36);
+    for (const x of plRows.filter(x => x.on)) {
       const now = new Date().toISOString(), t = await nextTag(carId), r = x.lk;
       const p = {tag:t.tag, seq:t.seq, carId, created:now, shipment:null, received:null, wsNote:'', pn:x.pn, clean:r?.clean || clean(x.pn), base:r?.base || '', model:car.model,
         name:x.name, func:r?.row ? r.func : '', group:r?.row ? r.group : '', check:!x.pn ? 'No number | بدون رقم' : r?.nocat ? 'No catalog | بدون كتالوج' : (r?.check || ''),
-        grade:CFG.grade || '', collected:true, qty:x.qty, box:'', notes:x.notes, updated:now};
+        grade:CFG.grade || '', collected:true, qty:x.qty, box:'', notes:x.notes, batch, updated:now};
       await put('parts', p); parts.push(p); n++;
     }
     plRows = []; closeM('m-plimp');
@@ -1587,6 +1624,8 @@ function wire(){
   $('#plFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) plFile(f); };
   $('#plCar').onchange = () => { plRows = []; $('#plPrev').classList.add('hide'); };
   $('#plGo').onclick = plImport;
+  $('#plList').onclick = e => { const it = e.target.closest('[data-pl]'); if (!it) return; const x = plRows[+it.dataset.pl]; x.on = !x.on; renderPlPrev(); };
+  $('#plHistList').onclick = e => { const b = e.target.closest('[data-undo]'); if (b) undoImport(b.dataset.undo, b); };
   $('#mCars').onclick = () => { closeM('m-menu'); endCarEdit(); renderCars(); openM('m-cars'); };
   $('#ncModel').oninput = $('#ncMake').oninput = carHint;
   $('#ncCancel').onclick = endCarEdit;
