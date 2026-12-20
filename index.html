@@ -508,6 +508,7 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   <h2>Menu | القائمة<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
   <button class="mi2" id="mCars"><i data-ic="car-front"></i>Cars | السيارات</button>
   <button class="mi2" id="mSettings"><i data-ic="gear"></i>Settings | الإعدادات</button>
+  <button class="mi2" id="mPlist"><i data-ic="file-spreadsheet"></i>Import parts list | استيراد قائمة قطع</button>
   <button class="mi2" id="mBackup"><i data-ic="database"></i>Backup | نسخة احتياطية</button>
   <button class="mi2" id="mRestore"><i data-ic="undo-2"></i>Restore | استعادة</button>
   <button class="mi2" id="mImport"><i data-ic="list-check"></i>Workshop file | ملف الورشة</button>
@@ -609,6 +610,20 @@ video#scanv{width:100%;border-radius:20px;background:#000;max-height:50vh;object
   </ol>
   <div class="row"><button class="btn pri grow" id="jShare"><i data-ic="share-2"></i>Send link | إرسال الرابط</button><button class="btn grow" id="jCopy"><i data-ic="copy"></i>Copy | نسخ</button></div>
   <div class="s" style="color:#ffcf8a;font-size:12.5px;margin-top:10px">The link contains your sync password. Send it only to your own phones. | الرابط يحتوي كلمة مرور المزامنة. أرسله لهواتفك فقط.</div>
+</div></div>
+
+<div class="modal" id="m-plimp"><div class="sheet glass">
+  <h2><i data-ic="file-spreadsheet"></i>Import parts list | استيراد قائمة قطع<button class="x glass" data-close aria-label="Close"><i data-ic="x"></i></button></h2>
+  <div class="s" style="color:var(--text2);font-size:14px;margin-bottom:10px">Excel file with "Part no.", "Part name" and "Qty" columns. Part no. can be empty. Every row becomes a logged part with its own tag. | ملف إكسل بأعمدة "رقم القطعة" و"اسم القطعة" و"الكمية". يمكن ترك الرقم فارغاً. كل سطر يصبح قطعة مسجلة برقم خاص.</div>
+  <div class="fields">
+    <select id="plCar" aria-label="Car | السيارة"></select>
+    <label class="btn pri big" style="width:100%"><i data-ic="plus"></i>Choose Excel file | اختر ملف إكسل<input type="file" id="plFile" accept=".xlsx" class="hide"></label>
+  </div>
+  <div id="plPrev" class="hide" style="margin-top:12px">
+    <div class="s" id="plInfo" style="font-size:14px;margin-bottom:8px"></div>
+    <div class="list" id="plList" style="max-height:38vh;overflow:auto"></div>
+    <button class="btn pri big" id="plGo" style="width:100%;margin-top:12px"><i data-ic="check"></i><span id="plGoTxt"></span></button>
+  </div>
 </div></div>
 
 <div class="modal" id="m-catimp"><div class="sheet glass">

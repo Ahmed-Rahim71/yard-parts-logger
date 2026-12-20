@@ -1,6 +1,6 @@
 /* Yard Parts Logger – offline PWA. Data lives in IndexedDB on the phone. */
 'use strict';
-const VERSION = '3.11.0';
+const VERSION = '3.12.0';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(window.ICONS || {})[n] || ''}</svg>`;
@@ -1386,6 +1386,67 @@ function renderCatList(){
       ${c.base ? '' : `<span class="acts"><button class="delx" data-delcat="${esc(c.model)}" aria-label="${pick('Delete | حذف')}">${ic('trash-2')}</button></span>`}</div>`).join('');
 }
 
+/* ---------- import a list of parts (Excel) into a car ---------- */
+let plRows = [];
+function openPlist(){
+  $('#plCar').innerHTML = cars.map(c => `<option value="${esc(c.id)}" ${c.id === st.car ? 'selected' : ''}>${esc(c.id)} – ${esc(carLabel(c))}</option>`).join('');
+  plRows = []; $('#plPrev').classList.add('hide'); openM('m-plimp');
+}
+async function plFile(file){
+  busy(true);
+  try {
+    await lib('vendor/exceljs.min.js');
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+    const ws = wb.worksheets.find(w => w.rowCount > 1); if (!ws) throw new Error('Excel');
+    const val = c => { const v = c?.value; return v == null ? '' : typeof v === 'object' ? (v.text ?? v.result ?? (v.richText || []).map(x => x.text).join('') ?? '') : v; };
+    let hr = 0, H = {};
+    for (let r = 1; r <= Math.min(10, ws.rowCount) && !hr; r++) {
+      const h = {};
+      ws.getRow(r).eachCell((c, i) => { const s = String(val(c)).toLowerCase().trim();
+        if (/arabic|عربي/.test(s)) h.ar ||= i;
+        else if (/part\s*(no|num|#)|^p\/n|^pn$|رقم/.test(s)) h.pn ||= i;
+        else if (/name|desc|اسم|وصف|القطعة/.test(s)) h.name ||= i;
+        else if (/qty|quantity|كمية|العدد/.test(s)) h.qty ||= i;
+        else if (/note|ملاحظ/.test(s)) h.notes ||= i; });
+      if (h.name || h.ar) { hr = r; H = h; }
+    }
+    if (!hr) throw new Error(pick('Could not find a "Part name" column | لم يتم العثور على عمود اسم القطعة'));
+    const carId = $('#plCar').value;
+    plRows = [];
+    for (let r = hr + 1; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r), g = k => H[k] ? String(val(row.getCell(H[k]))).trim() : '';
+      const pn = g('pn').toUpperCase(), name = g('name'), ar = g('ar');
+      if (!pn && !name && !ar) continue;
+      const lk = pn ? lookup(carId, pn) : null;
+      plRows.push({pn, name:(lk?.row ? lk.row.name : '') || name || ar || pn, ar, qty:Math.max(1, parseInt(g('qty')) || 1), notes:[g('notes'), name && ar ? ar : ''].filter(Boolean).join(' · '), lk});
+    }
+    if (!plRows.length) throw new Error(pick('No parts found in the file | لا توجد قطع في الملف'));
+    const withNo = plRows.filter(x => x.pn).length, inCat = plRows.filter(x => x.lk?.row).length, pcs = plRows.reduce((s, x) => s + x.qty, 0);
+    $('#plInfo').innerHTML = `<b>${plRows.length}</b> ${pick('rows | سطر')} · <b>${pcs}</b> ${pick('pieces | قطعة')} · ${withNo} ${pick('with part no. | برقم')} · ${inCat} ${pick('in catalog | في الكتالوج')}`;
+    $('#plList').innerHTML = plRows.map(x => `<div class="it"><div class="grow" style="min-width:0"><div class="n">${esc(x.name)}</div><div class="s">${x.pn ? `<span class="ltr">${esc(x.pn)}</span>` : pick('No number | بدون رقم')}${x.ar && x.ar !== x.name ? ' · ' + esc(x.ar) : ''}</div></div><span class="st">×${x.qty}</span></div>`).join('');
+    $('#plGoTxt').textContent = pick(`Log ${plRows.length} parts to ${carId} | تسجيل ${plRows.length} قطعة في ${carId}`);
+    $('#plPrev').classList.remove('hide');
+  } catch (e) { console.error(e); toast('✘ ' + (e.message || e)); }
+  busy(false);
+}
+async function plImport(){
+  const carId = $('#plCar').value, car = carById(carId); if (!car || !plRows.length) return;
+  busy(true);
+  try {
+    let n = 0;
+    for (const x of plRows) {
+      const now = new Date().toISOString(), t = await nextTag(carId), r = x.lk;
+      const p = {tag:t.tag, seq:t.seq, carId, created:now, shipment:null, received:null, wsNote:'', pn:x.pn, clean:r?.clean || clean(x.pn), base:r?.base || '', model:car.model,
+        name:x.name, func:r?.row ? r.func : '', group:r?.row ? r.group : '', check:!x.pn ? 'No number | بدون رقم' : r?.nocat ? 'No catalog | بدون كتالوج' : (r?.check || ''),
+        grade:CFG.grade || '', collected:true, qty:x.qty, box:'', notes:x.notes, updated:now};
+      await put('parts', p); parts.push(p); n++;
+    }
+    plRows = []; closeM('m-plimp');
+    await loadAll(); st.car = carId; renderAll(); toast('✔ ' + n + ' ' + pick('parts logged | قطعة مسجلة'));
+  } catch (e) { console.error(e); toast('✘ ' + (e.message || e)); }
+  busy(false);
+}
+
 /* ---------- settings ---------- */
 async function renderSettings(){
   renderSyncBox(); renderCatList();
@@ -1522,6 +1583,10 @@ function wire(){
   };
 
   $('#menuBtn').onclick = () => openM('m-menu');
+  $('#mPlist').onclick = () => { closeM('m-menu'); openPlist(); };
+  $('#plFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) plFile(f); };
+  $('#plCar').onchange = () => { plRows = []; $('#plPrev').classList.add('hide'); };
+  $('#plGo').onclick = plImport;
   $('#mCars').onclick = () => { closeM('m-menu'); endCarEdit(); renderCars(); openM('m-cars'); };
   $('#ncModel').oninput = $('#ncMake').oninput = carHint;
   $('#ncCancel').onclick = endCarEdit;
